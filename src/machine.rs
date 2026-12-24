@@ -10,13 +10,6 @@ struct ComputerSystem {
 }
 
 #[derive(Deserialize)]
-#[serde(rename = "Win32_VideoController")]
-struct VideoController {
-    #[serde(rename = "PNPDeviceID")]
-    pnp_device_id: String,
-}
-
-#[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct BatteryStatus {
     power_online: bool,
@@ -24,13 +17,6 @@ struct BatteryStatus {
 
 pub fn model() -> WMIResult<String> {
     Ok(WMIConnection::new()?.get::<ComputerSystem>()?.model)
-}
-
-pub fn dgpu_visible() -> WMIResult<bool> {
-    let adapters: Vec<VideoController> = WMIConnection::new()?.query()?;
-    Ok(adapters
-        .iter()
-        .any(|a| a.pnp_device_id.contains("VEN_10DE")))
 }
 
 pub fn plugged_in() -> WMIResult<bool> {
