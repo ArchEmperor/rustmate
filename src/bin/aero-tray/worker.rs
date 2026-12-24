@@ -1,0 +1,196 @@
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::{Arc, Mutex};
+use std::thread::sleep;
+use std::time::Duration;
+
+use aero::Result;
+use aero::command::hidden;
+use aero::firmware::Firmware;
+use aero::gpu::{self, Mux};
+use aero::machine::{open_firmware, plugged_in};
+use aero::performance::{self, Mode, Power};
+
+use crate::settings;
+
+const TEMPERATURE_POLL: Duration = Duration::from_secs(5);
+/// USB-C status settles a moment after Windows reports the change.
+const POWER_SETTLE: Duration = Duration::from_secs(2);
+
+pub enum Command {
+    SetMode(Mode),
+    MaxFan,
+    TurnOffDgpu,
+    TurnOnDgpu,
+    SetMuxAndRestart(Mux),
+    PowerChanged,
+    Resumed,
+}
+
+#[derive(Clone)]
+pub struct State {
+    pub mode: Option<Mode>,
+    pub power: Power,
+    pub max_fan: bool,
+    pub mux: Mux,
+    pub dgpu_on: bool,
+    pub busy: bool,
+    pub error: Option<String>,
+}
+
+struct Worker<F> {
+    firmware: Firmware,
+    state: Arc<Mutex<State>>,
+    dgpu_hot: bool,
+    notify: F,
+}
+
+/// Runs until the command channel closes. `notify` fires after each state change.
+pub fn run(
+    commands: Receiver<Command>,
+    ready: impl FnOnce(Result<Arc<Mutex<State>>>),
+    notify: impl Fn(),
+) {
+    let (firmware, state) = match connect() {
+        Ok(connected) => connected,
+        Err(e) => return ready(Err(e)),
+    };
+    let state = Arc::new(Mutex::new(state));
+    ready(Ok(state.clone()));
+    let mut worker = Worker {
+        firmware,
+        state,
+        dgpu_hot: false,
+        notify,
+    };
+    worker.report(Worker::apply_mode);
+
+    loop {
+        match commands.recv_timeout(TEMPERATURE_POLL) {
+            Ok(command) => worker.report(|w| w.handle(command)),
+            // A missed reading is not worth a popup, the next one is seconds away.
+            Err(RecvTimeoutError::Timeout) => drop(worker.follow_temperature()),
+            Err(RecvTimeoutError::Disconnected) => return,
+        }
+    }
+}
+
+fn connect() -> Result<(Firmware, State)> {
+    let firmware = open_firmware()?;
+    let state = State {
+        mode: settings::load_mode(),
+        power: performance::power_source(&firmware, plugged_in()?)?,
+        max_fan: false,
+        mux: gpu::mux(&firmware)?,
+        dgpu_on: gpu::dgpu_visible()?,
+        busy: false,
+        error: None,
+    };
+    Ok((firmware, state))
+}
+
+impl<F: Fn()> Worker<F> {
+    fn update(&self, change: impl FnOnce(&mut State)) {
+        change(&mut self.state.lock().unwrap());
+        (self.notify)();
+    }
+
+    fn state(&self) -> State {
+        self.state.lock().unwrap().clone()
+    }
+
+    fn report(&mut self, action: impl FnOnce(&mut Self) -> Result<()>) {
+        let error = action(self).err().map(|e| e.to_string());
+        self.update(|state| {
+            state.busy = false;
+            state.error = error.or(state.error.take());
+        });
+    }
+
+    fn handle(&mut self, command: Command) -> Result<()> {
+        match command {
+            Command::SetMode(mode) => {
+                self.update(|state| state.mode = Some(mode));
+                settings::save_mode(mode)?;
+                self.apply_mode()
+            }
+            Command::MaxFan => {
+                performance::max_fan(&self.firmware)?;
+                self.update(|state| state.max_fan = true);
+                Ok(())
+            }
+            Command::TurnOffDgpu => self.switch_dgpu(gpu::turn_off_dgpu),
+            Command::TurnOnDgpu => {
+                self.switch_dgpu(gpu::turn_on_dgpu)?;
+                self.apply_mode()
+            }
+            Command::SetMuxAndRestart(mux) => {
+                self.switch_dgpu(|firmware| gpu::set_mux(firmware, mux))?;
+                // Apps may block the restart, so Eco has to be locked out right away.
+                self.update(|state| state.mux = mux);
+                // /t 0 lets apps with unsaved work block the restart.
+                hidden("shutdown.exe").args(["/r", "/t", "0"]).spawn()?;
+                Ok(())
+            }
+            Command::PowerChanged => {
+                sleep(POWER_SETTLE);
+                let power = performance::power_source(&self.firmware, plugged_in()?)?;
+                if power == self.state().power {
+                    return Ok(());
+                }
+                self.update(|state| state.power = power);
+                self.apply_mode()
+            }
+            Command::Resumed => {
+                sleep(POWER_SETTLE);
+                let power = performance::power_source(&self.firmware, plugged_in()?)?;
+                let dgpu_on = gpu::dgpu_visible()?;
+                self.update(|state| {
+                    state.power = power;
+                    state.dgpu_on = dgpu_on;
+                });
+                self.apply_mode()
+            }
+        }
+    }
+
+    fn switch_dgpu(&mut self, switch: impl FnOnce(&Firmware) -> Result<()>) -> Result<()> {
+        self.update(|state| state.busy = true);
+        let result = switch(&self.firmware);
+        let dgpu_on = gpu::dgpu_visible()?;
+        self.update(|state| state.dgpu_on = dgpu_on);
+        result
+    }
+
+    fn apply_mode(&mut self) -> Result<()> {
+        let State {
+            mode: Some(mode),
+            power,
+            dgpu_on,
+            ..
+        } = self.state()
+        else {
+            return Ok(());
+        };
+        self.dgpu_hot = performance::dgpu_is_hot(&self.firmware, mode, power)?;
+        performance::apply(&self.firmware, mode, power, self.dgpu_hot, dgpu_on)?;
+        self.update(|state| state.max_fan = false);
+        Ok(())
+    }
+
+    fn follow_temperature(&mut self) -> Result<()> {
+        let State {
+            mode: Some(mode),
+            power,
+            ..
+        } = self.state()
+        else {
+            return Ok(());
+        };
+        let hot = performance::dgpu_is_hot(&self.firmware, mode, power)?;
+        if hot != self.dgpu_hot {
+            performance::apply_cpu_limits(&self.firmware, mode, power, hot)?;
+            self.dgpu_hot = hot;
+        }
+        Ok(())
+    }
+}

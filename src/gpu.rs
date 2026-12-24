@@ -1,11 +1,11 @@
-use std::error::Error;
-use std::process::Command;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use wmi::{WMIConnection, WMIResult};
 
+use crate::Result;
+use crate::command::hidden;
 use crate::firmware::Firmware;
 
 const POWER_OFF: u8 = 3;
@@ -15,11 +15,11 @@ const DRIVER_READY: Duration = Duration::from_secs(7);
 const SWITCH_COOLDOWN: Duration = Duration::from_secs(12);
 const NVIDIA_SERVICES: [&str; 2] = ["NvContainerLocalSystem", "NVDisplay.ContainerLocalSystem"];
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Mux {
-    Dynamic,
-    Discrete,
-    MsHybrid,
+    Dynamic = 0,
+    Discrete = 1,
+    MsHybrid = 2,
 }
 
 #[derive(Deserialize)]
@@ -37,6 +37,16 @@ pub fn mux(firmware: &Firmware) -> WMIResult<Mux> {
     })
 }
 
+/// Takes effect after a restart.
+pub fn set_mux(firmware: &Firmware, mux: Mux) -> Result<()> {
+    if mux == Mux::Discrete {
+        // Restarting with the dGPU powered off could leave no display at all.
+        turn_on_dgpu(firmware)?;
+    }
+    firmware.set("SetPEG2orSG2", mux as u8)?;
+    Ok(())
+}
+
 pub fn dgpu_visible() -> WMIResult<bool> {
     let adapters: Vec<VideoController> = WMIConnection::new()?.query()?;
     Ok(adapters
@@ -44,7 +54,7 @@ pub fn dgpu_visible() -> WMIResult<bool> {
         .any(|a| a.pnp_device_id.contains("VEN_10DE")))
 }
 
-pub fn turn_off_dgpu(firmware: &Firmware) -> Result<(), Box<dyn Error>> {
+pub fn turn_off_dgpu(firmware: &Firmware) -> Result<()> {
     if !dgpu_visible()? {
         return Ok(());
     }
@@ -82,7 +92,7 @@ pub fn turn_off_dgpu(firmware: &Firmware) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-pub fn turn_on_dgpu(firmware: &Firmware) -> Result<(), Box<dyn Error>> {
+pub fn turn_on_dgpu(firmware: &Firmware) -> Result<()> {
     if dgpu_visible()? {
         return Ok(());
     }
@@ -92,7 +102,7 @@ pub fn turn_on_dgpu(firmware: &Firmware) -> Result<(), Box<dyn Error>> {
     scan_devices()?;
     for service in NVIDIA_SERVICES {
         // Fails harmlessly when the service is already running.
-        Command::new("sc.exe").args(["start", service]).output()?;
+        hidden("sc.exe").args(["start", service]).output()?;
     }
     wait_cooldown(started);
     if !dgpu_visible()? {
@@ -105,16 +115,16 @@ fn wait_cooldown(started: Instant) {
     sleep(SWITCH_COOLDOWN.saturating_sub(started.elapsed()));
 }
 
-fn scan_devices() -> Result<(), Box<dyn Error>> {
-    let scan = Command::new("pnputil.exe").arg("/scan-devices").output()?;
+fn scan_devices() -> Result<()> {
+    let scan = hidden("pnputil.exe").arg("/scan-devices").output()?;
     if !scan.status.success() {
         return Err(format!("device scan failed: {}", scan.status).into());
     }
     Ok(())
 }
 
-fn processes_on_dgpu() -> Result<Vec<String>, Box<dyn Error>> {
-    let monitor = Command::new("nvidia-smi.exe")
+fn processes_on_dgpu() -> Result<Vec<String>> {
+    let monitor = hidden("nvidia-smi.exe")
         .args(["pmon", "-c", "1"])
         .output()?;
     if !monitor.status.success() {

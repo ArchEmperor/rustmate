@@ -1,0 +1,7 @@
+pub mod command;
+pub mod firmware;
+pub mod gpu;
+pub mod machine;
+pub mod performance;
+
+pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
