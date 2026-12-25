@@ -2,6 +2,7 @@ use serde::Deserialize;
 use wmi::{WMIConnection, WMIResult};
 
 use crate::Result;
+use crate::error::Error;
 use crate::firmware::Firmware;
 use crate::model::Model;
 
@@ -26,8 +27,7 @@ impl Machine {
     pub fn open() -> Result<Self> {
         let name = WMIConnection::new()?.get::<ComputerSystem>()?.model;
         let model = Model::find(&name)?;
-        let firmware = Firmware::open()
-            .map_err(|e| format!("firmware unavailable, run as administrator: {e}"))?;
+        let firmware = Firmware::open().map_err(|e| Error::FirmwareUnavailable(e.to_string()))?;
         Ok(Self { model, firmware })
     }
 }

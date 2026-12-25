@@ -6,6 +6,7 @@ use wmi::{WMIConnection, WMIResult};
 
 use crate::Result;
 use crate::command::hidden;
+use crate::error::Error;
 use crate::firmware::Firmware;
 
 const POWER_OFF: u8 = 3;
@@ -59,21 +60,17 @@ pub fn turn_off_dgpu(firmware: &Firmware) -> Result<()> {
         return Ok(());
     }
     if firmware.get("getAiPowerCtlCapability")? == 0 {
-        return Err("firmware cannot power off the dGPU".into());
+        return Err(Error::EcoUnsupported.into());
     }
     if mux(firmware)? == Mux::Discrete {
-        return Err("MUX is set to dGPU only".into());
+        return Err(Error::EcoNeedsDynamicMux.into());
     }
     if firmware.get("getSecondDisplay")? != 0 {
-        return Err("external display is connected".into());
+        return Err(Error::ExternalDisplay.into());
     }
     let busy = processes_on_dgpu()?;
     if !busy.is_empty() {
-        return Err(format!(
-            "close these apps first, they use the dGPU: {}",
-            busy.join(", ")
-        )
-        .into());
+        return Err(Error::DgpuBusy(busy).into());
     }
 
     let started = Instant::now();
@@ -87,7 +84,7 @@ pub fn turn_off_dgpu(firmware: &Firmware) -> Result<()> {
     let still_visible = dgpu_visible()?;
     wait_cooldown(started);
     if still_visible {
-        return Err("dGPU is still on, run `aero gpu optimus` to restore".into());
+        return Err(Error::DgpuStillOn.into());
     }
     Ok(())
 }
@@ -106,7 +103,7 @@ pub fn turn_on_dgpu(firmware: &Firmware) -> Result<()> {
     }
     wait_cooldown(started);
     if !dgpu_visible()? {
-        return Err("dGPU did not come back, retry or reboot".into());
+        return Err(Error::DgpuMissing.into());
     }
     Ok(())
 }

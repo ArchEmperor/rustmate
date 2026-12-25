@@ -1,4 +1,5 @@
 pub mod command;
+pub mod error;
 pub mod firmware;
 pub mod gpu;
 pub mod machine;

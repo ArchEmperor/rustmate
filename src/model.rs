@@ -1,6 +1,7 @@
 use serde::Deserialize;
 
 use crate::Result;
+use crate::error::Error;
 use crate::performance::{Mode, Power, Profile};
 
 const MODELS: [&str; 1] = [include_str!("../models/aero-x16-2wh.toml")];
@@ -38,7 +39,7 @@ impl Model {
                 return Ok(model);
             }
         }
-        Err(format!("unsupported model: {name}").into())
+        Err(Error::UnsupportedModel(name.into()).into())
     }
 
     pub fn profile(&self, mode: Mode, power: Power) -> &Profile {

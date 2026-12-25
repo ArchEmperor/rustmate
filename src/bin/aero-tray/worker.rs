@@ -10,7 +10,7 @@ use aero::gpu::{self, Mux};
 use aero::machine::{Machine, plugged_in};
 use aero::performance::{self, Mode, Power};
 
-use crate::{gigabyte, settings};
+use crate::{gigabyte, i18n, settings};
 
 const TEMPERATURE_POLL: Duration = Duration::from_secs(5);
 /// USB-C status settles a moment after Windows reports the change.
@@ -101,7 +101,7 @@ impl<F: Fn()> Worker<F> {
     }
 
     fn report(&mut self, action: impl FnOnce(&mut Self) -> Result<()>) {
-        let error = action(self).err().map(|e| e.to_string());
+        let error = action(self).err().map(|e| i18n::error(&*e));
         self.update(|state| {
             state.busy = false;
             state.error = error.or(state.error.take());

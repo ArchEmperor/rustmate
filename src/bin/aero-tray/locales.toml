@@ -1,0 +1,117 @@
+# All interface texts. "en" is required, a missing translation falls back to it.
+
+[silent]
+en = "Silent"
+ru = "Тихий"
+uk = "Тихий"
+
+[balance]
+en = "Balance"
+ru = "Баланс"
+uk = "Баланс"
+
+[performance]
+en = "Performance"
+ru = "Производительность"
+uk = "Продуктивність"
+
+[performance_on_battery]
+en = "Performance (Balance until charger)"
+ru = "Производительность (без зарядки - Баланс)"
+uk = "Продуктивність (без зарядки - Баланс)"
+
+[no_mode]
+en = "no mode"
+ru = "режим не выбран"
+uk = "режим не вибрано"
+
+[max_fans]
+en = "Max fans"
+ru = "Макс. обороты"
+uk = "Макс. оберти"
+
+[optimus]
+en = "Optimus"
+
+[eco]
+en = "Eco"
+
+[eco_item]
+en = "Eco (dGPU off)"
+ru = "Eco (dGPU выключена)"
+uk = "Eco (dGPU вимкнена)"
+
+[dgpu_only]
+en = "dGPU only"
+ru = "Только dGPU"
+uk = "Лише dGPU"
+
+[dgpu_only_item]
+en = "dGPU only (restart)"
+ru = "Только dGPU (перезагрузка)"
+uk = "Лише dGPU (перезавантаження)"
+
+[switching_gpu]
+en = "switching GPU..."
+ru = "переключение GPU..."
+uk = "перемикання GPU..."
+
+[autostart]
+en = "Start with Windows"
+ru = "Запускать вместе с Windows"
+uk = "Запускати разом з Windows"
+
+[block_gigabyte]
+en = "Block Gigabyte software"
+ru = "Отключить программы Gigabyte"
+uk = "Вимкнути програми Gigabyte"
+
+[exit]
+en = "Exit"
+ru = "Выход"
+uk = "Вихід"
+
+[restart_question]
+en = "The GPU switch needs a restart. Save your work.\n\nRestart now?"
+ru = "Для переключения GPU нужна перезагрузка. Сохраните открытые файлы.\n\nПерезагрузить сейчас?"
+uk = "Для перемикання GPU потрібне перезавантаження. Збережіть відкриті файли.\n\nПерезавантажити зараз?"
+
+[unsupported_model]
+en = "This laptop is not supported: {details}"
+ru = "Этот ноутбук не поддерживается: {details}"
+uk = "Цей ноутбук не підтримується: {details}"
+
+[firmware_unavailable]
+en = "Cannot reach the firmware: {details}"
+ru = "Нет доступа к прошивке: {details}"
+uk = "Немає доступу до прошивки: {details}"
+
+[eco_unsupported]
+en = "The firmware cannot power off the dGPU"
+ru = "Прошивка не умеет выключать dGPU"
+uk = "Прошивка не вміє вимикати dGPU"
+
+[eco_needs_dynamic_mux]
+en = "Eco is not available in the dGPU only mode"
+ru = "Eco недоступен в режиме \"Только dGPU\""
+uk = "Eco недоступний у режимі \"Лише dGPU\""
+
+[external_display]
+en = "Unplug the external display to turn on Eco"
+ru = "Чтобы включить Eco, отключите внешний монитор"
+uk = "Щоб увімкнути Eco, від'єднайте зовнішній монітор"
+
+[dgpu_busy]
+en = "Close these apps first, they use the dGPU: {details}"
+ru = "Сначала закройте программы, которые используют dGPU: {details}"
+uk = "Спочатку закрийте програми, які використовують dGPU: {details}"
+
+[dgpu_still_on]
+en = "The dGPU did not turn off. Choose Optimus to restore it"
+ru = "dGPU не выключилась. Выберите Optimus, чтобы вернуть её в норму"
+uk = "dGPU не вимкнулася. Виберіть Optimus, щоб відновити її роботу"
+
+[dgpu_missing]
+en = "The dGPU did not come back. Try again or restart"
+ru = "dGPU не включилась. Попробуйте ещё раз или перезагрузитесь"
+uk = "dGPU не увімкнулася. Спробуйте ще раз або перезавантажтеся"

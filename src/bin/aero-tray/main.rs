@@ -2,6 +2,7 @@
 
 mod autostart;
 mod gigabyte;
+mod i18n;
 mod icon;
 mod menu;
 mod settings;
@@ -12,6 +13,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 
 use aero::gpu::Mux;
+use i18n::TEXTS;
 use menu::Choice;
 use windows::Win32::Foundation::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -35,7 +37,7 @@ static APP: OnceLock<App> = OnceLock::new();
 
 fn main() {
     if let Err(e) = run() {
-        message(&e.to_string(), MB_ICONERROR);
+        message(&i18n::error(&*e), MB_ICONERROR);
     }
 }
 
@@ -56,7 +58,7 @@ fn run() -> aero::Result<()> {
         thread::spawn(move || {
             worker::run(
                 received,
-                |state| drop(ready.send(state.map_err(|e| e.to_string()))),
+                |state| drop(ready.send(state.map_err(|e| i18n::error(&*e)))),
                 || {
                     let window = HWND(target as *mut _);
                     let _ = PostMessageW(Some(window), WM_STATE, WPARAM(0), LPARAM(0));
@@ -116,7 +118,7 @@ extern "system" fn window_proc(window: HWND, msg: u32, wparam: WPARAM, lparam: L
     match msg {
         WM_TRAY if matches!(lparam.0 as u32, WM_LBUTTONUP | WM_RBUTTONUP) => {
             if let Err(e) = open_menu(app, window) {
-                message(&e.to_string(), MB_ICONERROR);
+                message(&i18n::error(&*e), MB_ICONERROR);
             }
         }
         WM_STATE => drop(show_icon(window, NIM_MODIFY)),
@@ -163,8 +165,11 @@ fn open_menu(app: &App, window: HWND) -> aero::Result<()> {
 }
 
 fn restart_with(app: &App, mux: Mux) {
-    let text = "The GPU switch needs a restart. Save your work.\n\nRestart now?";
-    if message(text, MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES {
+    if message(
+        TEXTS.restart_question.get(),
+        MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
+    ) == IDYES
+    {
         app.send(Command::SetMuxAndRestart(mux));
     }
 }
@@ -196,14 +201,14 @@ fn show_icon(window: HWND, action: NOTIFY_ICON_MESSAGE) -> Result<()> {
         let error = state.error.take();
         (state.clone(), error)
     };
-    let mode = state
-        .mode
-        .map_or("no mode", |mode| mode.available_on(state.power).name());
+    let mode = state.mode.map_or(TEXTS.no_mode.get(), |mode| {
+        i18n::mode(mode.available_on(state.power))
+    });
     let gpu = match (state.busy, state.mux, state.dgpu_on) {
-        (true, ..) => "switching GPU...",
-        (_, Mux::Discrete, _) => "dGPU only",
-        (_, _, true) => "Optimus",
-        (_, _, false) => "Eco",
+        (true, ..) => TEXTS.switching_gpu.get(),
+        (_, Mux::Discrete, _) => TEXTS.dgpu_only.get(),
+        (_, _, true) => TEXTS.optimus.get(),
+        (_, _, false) => TEXTS.eco.get(),
     };
 
     let icon = icon::create(state.mode, state.dgpu_on)?;
