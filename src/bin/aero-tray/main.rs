@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 
 mod autostart;
+mod gigabyte;
 mod icon;
 mod menu;
 mod settings;
@@ -140,8 +141,9 @@ impl App {
 fn open_menu(app: &App, window: HWND) -> aero::Result<()> {
     let state = app.state.lock().unwrap().clone();
     let autostart = autostart::is_enabled();
+    let blocked = gigabyte::is_blocked();
     let dgpu_only = state.mux == Mux::Discrete;
-    match menu::show(window, &state, autostart)? {
+    match menu::show(window, &state, autostart, blocked)? {
         Some(Choice::Mode(mode)) => app.send(Command::SetMode(mode)),
         Some(Choice::MaxFan) => app.send(match state.mode {
             Some(mode) if state.max_fan => Command::SetMode(mode),
@@ -153,6 +155,7 @@ fn open_menu(app: &App, window: HWND) -> aero::Result<()> {
         Some(Choice::DgpuOnly) if !dgpu_only => restart_with(app, Mux::Discrete),
         Some(Choice::Autostart) if autostart => autostart::disable()?,
         Some(Choice::Autostart) => autostart::enable()?,
+        Some(Choice::BlockGigabyte) => app.send(Command::BlockGigabyte(blocked == Some(false))),
         Some(Choice::Exit) => unsafe { DestroyWindow(window)? },
         Some(Choice::DgpuOnly) | None => {}
     }

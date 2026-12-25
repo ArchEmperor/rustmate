@@ -14,6 +14,7 @@ pub enum Choice {
     Eco,
     DgpuOnly,
     Autostart,
+    BlockGigabyte,
     Exit,
 }
 
@@ -24,7 +25,7 @@ struct Item {
     enabled: bool,
 }
 
-fn groups(state: &State, autostart: bool) -> [Vec<Item>; 3] {
+fn groups(state: &State, autostart: bool, gigabyte_blocked: Option<bool>) -> [Vec<Item>; 3] {
     let item = |label, choice, checked| Item {
         label,
         choice,
@@ -59,13 +60,24 @@ fn groups(state: &State, autostart: bool) -> [Vec<Item>; 3] {
         ],
         vec![
             item("Start with Windows", Choice::Autostart, autostart),
+            Item {
+                label: "Block Gigabyte software",
+                choice: Choice::BlockGigabyte,
+                checked: gigabyte_blocked == Some(true),
+                enabled: gigabyte_blocked.is_some(),
+            },
             item("Exit", Choice::Exit, false),
         ],
     ]
 }
 
-pub fn show(window: HWND, state: &State, autostart: bool) -> Result<Option<Choice>> {
-    let groups = groups(state, autostart);
+pub fn show(
+    window: HWND,
+    state: &State,
+    autostart: bool,
+    gigabyte_blocked: Option<bool>,
+) -> Result<Option<Choice>> {
+    let groups = groups(state, autostart, gigabyte_blocked);
     let mut choices = Vec::new();
     unsafe {
         let menu = CreatePopupMenu()?;

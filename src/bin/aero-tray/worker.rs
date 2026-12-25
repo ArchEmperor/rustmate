@@ -10,7 +10,7 @@ use aero::gpu::{self, Mux};
 use aero::machine::{open_firmware, plugged_in};
 use aero::performance::{self, Mode, Power};
 
-use crate::settings;
+use crate::{gigabyte, settings};
 
 const TEMPERATURE_POLL: Duration = Duration::from_secs(5);
 /// USB-C status settles a moment after Windows reports the change.
@@ -22,6 +22,7 @@ pub enum Command {
     TurnOffDgpu,
     TurnOnDgpu,
     SetMuxAndRestart(Mux),
+    BlockGigabyte(bool),
     PowerChanged,
     Resumed,
 }
@@ -130,6 +131,11 @@ impl<F: Fn()> Worker<F> {
                 // /t 0 lets apps with unsaved work block the restart.
                 hidden("shutdown.exe").args(["/r", "/t", "0"]).spawn()?;
                 Ok(())
+            }
+            Command::BlockGigabyte(blocked) => {
+                gigabyte::set_blocked(blocked)?;
+                // GiMATE may have changed the mode while it was running.
+                self.apply_mode()
             }
             Command::PowerChanged => {
                 sleep(POWER_SETTLE);

@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::{env, fs};
 
 use aero::Result;
-use aero::command::hidden;
+use aero::command::{hidden, powershell, run};
 
 const TASK: &str = "AeroTray";
 
@@ -34,21 +34,9 @@ pub fn enable() -> Result<()> {
          -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0)",
         installed.display()
     );
-    run(hidden("powershell.exe").args(["-NoProfile", "-NonInteractive", "-Command", &script]))
+    powershell(&script)
 }
 
 pub fn disable() -> Result<()> {
     run(hidden("schtasks.exe").args(["/delete", "/tn", TASK, "/f"]))
-}
-
-fn run(command: &mut std::process::Command) -> Result<()> {
-    let output = command.output()?;
-    if !output.status.success() {
-        return Err(format!(
-            "autostart: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        )
-        .into());
-    }
-    Ok(())
 }
