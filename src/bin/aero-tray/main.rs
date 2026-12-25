@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 
+mod about;
 mod autostart;
 mod gigabyte;
 mod i18n;
@@ -182,6 +183,7 @@ fn open_menu(app: &App, window: HWND) -> aero::Result<()> {
         Some(Choice::DgpuOnly) if !dgpu_only => restart_with(app, Mux::Discrete),
         Some(Choice::Autostart) => autostart::toggle()?,
         Some(Choice::BlockGigabyte) => app.send(Command::BlockGigabyte(blocked == Some(false))),
+        Some(Choice::About) => slint::invoke_from_event_loop(|| report(about::open()))?,
         Some(Choice::Exit) => unsafe { DestroyWindow(window)? },
         Some(Choice::DgpuOnly) | None => {}
     }

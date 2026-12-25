@@ -1,10 +1,13 @@
-import { AboutSlint, Button, CheckBox, ComboBox, GroupBox, LineEdit, ScrollView, VerticalBox, HorizontalBox } from "std-widgets.slint";
+import { Button, CheckBox, ComboBox, GroupBox, LineEdit, ScrollView, VerticalBox, HorizontalBox } from "std-widgets.slint";
+
+export { AboutWindow } from "about.slint";
 
 export struct Labels {
     mode: string, power: string, gpu: string, temperature: string, fans: string,
     presets: string, no-presets: string, new-preset: string, name: string, max-fans: string,
     apply: string, edit: string, delete: string, save: string, cancel: string,
     settings: string, language: string, autostart: string, block-gigabyte: string,
+    auto-presets: string, on-charger: string, on-battery: string, about: string,
 }
 
 export struct Status {
@@ -27,7 +30,7 @@ component Fact inherits HorizontalLayout {
 component Field inherits HorizontalLayout {
     in property <string> label;
     spacing: 12px;
-    Text { text: root.label; width: 80px; vertical-alignment: center; }
+    Text { text: root.label; width: 90px; vertical-alignment: center; }
     @children
 }
 
@@ -38,7 +41,10 @@ export component MainWindow inherits Window {
     in property <[string]> modes;
     in property <[string]> gpus;
     in property <[string]> languages;
+    in property <[string]> auto-options;
     in property <bool> gigabyte-installed;
+    in-out property <int> charger-preset;
+    in-out property <int> battery-preset;
     in-out property <int> language;
     in-out property <bool> autostart;
     in-out property <bool> gigabyte-blocked;
@@ -46,7 +52,9 @@ export component MainWindow inherits Window {
     callback apply(int);
     callback save(int, PresetRow);
     callback delete(int);
+    callback set-auto(int, int);
     callback set-language(int);
+    callback about();
     callback toggle-autostart();
     callback toggle-gigabyte();
 
@@ -179,6 +187,29 @@ export component MainWindow inherits Window {
                 }
             }
 
+            if root.presets.length > 0: GroupBox {
+                title: root.labels.auto-presets;
+                VerticalLayout {
+                    spacing: 8px;
+                    Field {
+                        label: root.labels.on-charger;
+                        ComboBox {
+                            model: root.auto-options;
+                            current-index <=> root.charger-preset;
+                            selected => { root.set-auto(root.charger-preset, root.battery-preset); }
+                        }
+                    }
+                    Field {
+                        label: root.labels.on-battery;
+                        ComboBox {
+                            model: root.auto-options;
+                            current-index <=> root.battery-preset;
+                            selected => { root.set-auto(root.charger-preset, root.battery-preset); }
+                        }
+                    }
+                }
+            }
+
             GroupBox {
                 title: root.labels.settings;
                 VerticalLayout {
@@ -207,10 +238,9 @@ export component MainWindow inherits Window {
                     }
                 }
             }
-            // Required by the Slint royalty-free license.
             HorizontalLayout {
                 alignment: start;
-                AboutSlint { width: 120px; height: 60px; }
+                Button { text: root.labels.about; clicked => { root.about(); } }
             }
         }
     }

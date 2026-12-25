@@ -18,6 +18,7 @@ pub enum Choice {
     DgpuOnly,
     Autostart,
     BlockGigabyte,
+    About,
     Exit,
 }
 
@@ -88,6 +89,7 @@ fn groups(
                     gigabyte_blocked == Some(true),
                 )
             },
+            item(TEXTS.about.get(), Choice::About, false),
             item(TEXTS.exit.get(), Choice::Exit, false),
         ],
     ]

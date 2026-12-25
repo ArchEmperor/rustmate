@@ -125,16 +125,7 @@ impl<F: Fn()> Worker<F> {
 
     fn handle(&mut self, command: Command) -> Result<()> {
         match command {
-            Command::ApplyPreset(preset) => {
-                let switched = match preset.gpu {
-                    Some(Gpu::Optimus) => self.switch_dgpu(gpu::turn_on_dgpu),
-                    Some(Gpu::Eco) => self.switch_dgpu(gpu::turn_off_dgpu),
-                    None => Ok(()),
-                };
-                // A dGPU that refused to switch must not block the rest.
-                self.set_mode(preset.mode, preset.max_fans)?;
-                switched
-            }
+            Command::ApplyPreset(preset) => self.apply_preset(&preset),
             Command::SetMode(mode) => self.set_mode(mode, false),
             Command::MaxFan => {
                 self.update(|state| state.max_fan = true);
@@ -164,18 +155,17 @@ impl<F: Fn()> Worker<F> {
                 if power == self.state().power {
                     return Ok(());
                 }
-                self.update(|state| state.power = power);
-                self.apply()
+                self.switch_power(power)
             }
             Command::Resumed => {
                 sleep(POWER_SETTLE);
                 let power = performance::power_source(&self.machine.firmware, plugged_in()?)?;
                 let dgpu_on = gpu::dgpu_visible()?;
-                self.update(|state| {
-                    state.power = power;
-                    state.dgpu_on = dgpu_on;
-                });
-                self.apply()
+                self.update(|state| state.dgpu_on = dgpu_on);
+                if power == self.state().power {
+                    return self.apply();
+                }
+                self.switch_power(power)
             }
             Command::ReadSensors => {
                 // Frequent readings keep the idle timeout from firing.
@@ -185,6 +175,25 @@ impl<F: Fn()> Worker<F> {
                 Ok(())
             }
         }
+    }
+
+    fn switch_power(&mut self, power: Power) -> Result<()> {
+        self.update(|state| state.power = power);
+        match settings::get().auto_preset(power) {
+            Some(preset) => self.apply_preset(preset),
+            None => self.apply(),
+        }
+    }
+
+    fn apply_preset(&mut self, preset: &Preset) -> Result<()> {
+        let switched = match preset.gpu {
+            Some(Gpu::Optimus) => self.switch_dgpu(gpu::turn_on_dgpu),
+            Some(Gpu::Eco) => self.switch_dgpu(gpu::turn_off_dgpu),
+            None => Ok(()),
+        };
+        // A dGPU that refused to switch must not block the rest.
+        self.set_mode(preset.mode, preset.max_fans)?;
+        switched
     }
 
     fn set_mode(&mut self, mode: Mode, max_fan: bool) -> Result<()> {

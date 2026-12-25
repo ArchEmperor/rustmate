@@ -174,7 +174,7 @@ en = "Name"
 ru = "Имя"
 uk = "Назва"
 
-[keep_gpu]
+[do_not_change]
 en = "Do not change"
 ru = "Не менять"
 uk = "Не змінювати"
@@ -213,3 +213,38 @@ uk = "Налаштування"
 en = "Language"
 ru = "Язык"
 uk = "Мова"
+
+[on_charger]
+en = "On charger"
+ru = "От зарядки"
+uk = "Від зарядки"
+
+[on_battery]
+en = "On battery"
+ru = "От батареи"
+uk = "Від батареї"
+
+[auto_presets]
+en = "Switch automatically when the power source changes"
+ru = "Переключать автоматически при смене питания"
+uk = "Перемикати автоматично при зміні живлення"
+
+[about]
+en = "About"
+ru = "О программе"
+uk = "Про програму"
+
+[unofficial]
+en = "Unofficial replacement for GiMATE. Not affiliated with Gigabyte."
+ru = "Неофициальная замена GiMATE. Не связана с Gigabyte."
+uk = "Неофіційна заміна GiMATE. Не пов'язана з Gigabyte."
+
+[author]
+en = "Author"
+ru = "Автор"
+uk = "Автор"
+
+[license]
+en = "MIT license"
+ru = "Лицензия MIT"
+uk = "Ліцензія MIT"

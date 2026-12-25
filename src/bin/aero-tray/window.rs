@@ -4,12 +4,15 @@ use std::time::Duration;
 
 use aero::Result;
 use aero::performance::Mode;
-use slint::{CloseRequestResponse, ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
+use slint::{
+    CloseRequestResponse, ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel,
+};
 
 use crate::i18n::{self, Language, TEXTS};
 use crate::preset::{Gpu, Preset};
+use crate::settings::{AutoPresets, Settings};
 use crate::worker::{Command, State};
-use crate::{App, autostart, gigabyte, report, settings, status};
+use crate::{App, about, autostart, gigabyte, report, settings, status};
 
 slint::include_modules!();
 
@@ -57,15 +60,15 @@ pub fn open(app: &'static App) -> Result<()> {
 pub fn refresh(state: &State) {
     with_ui(|ui| {
         ui.set_status(status_of(state));
-        let presets: Vec<_> = settings::get()
-            .presets
-            .iter()
-            .map(|p| row(p, state))
-            .collect();
+        let settings = settings::get();
+        let presets: Vec<_> = settings.presets.iter().map(|p| row(p, state)).collect();
         // A new model rebuilds the rows and would eat a click in progress.
         if !ui.get_presets().iter().eq(presets.iter().cloned()) {
             ui.set_presets(list(presets));
+            ui.set_auto_options(auto_options(&settings));
         }
+        ui.set_charger_preset(option_index(settings.auto.charger));
+        ui.set_battery_preset(option_index(settings.auto.battery));
         let blocked = gigabyte::is_blocked();
         ui.set_gigabyte_installed(blocked.is_some());
         ui.set_gigabyte_blocked(blocked == Some(true));
@@ -91,9 +94,18 @@ fn connect(ui: &MainWindow, app: &'static App) {
         refresh(&app.state());
     });
     ui.on_delete(|index| {
-        report(settings::update(|s| drop(s.presets.remove(index as usize))));
+        report(settings::update(|s| s.remove_preset(index as usize)));
         refresh(&app.state());
     });
+    ui.on_set_auto(|charger, battery| {
+        report(settings::update(|s| {
+            s.auto = AutoPresets {
+                charger: preset_index(charger),
+                battery: preset_index(battery),
+            }
+        }));
+    });
+    ui.on_about(|| report(about::open()));
     ui.on_set_language(|index| {
         let language = Language::ALL[index as usize];
         i18n::set_language(language);
@@ -133,6 +145,10 @@ fn translate(ui: &MainWindow) {
         language: TEXTS.language.get().into(),
         autostart: TEXTS.autostart.get().into(),
         block_gigabyte: TEXTS.block_gigabyte.get().into(),
+        auto_presets: TEXTS.auto_presets.get().into(),
+        on_charger: TEXTS.on_charger.get().into(),
+        on_battery: TEXTS.on_battery.get().into(),
+        about: TEXTS.about.get().into(),
     });
     ui.set_modes(list(Mode::ALL.map(i18n::mode)));
     ui.set_gpus(list(GPUS.map(gpu_name)));
@@ -178,9 +194,23 @@ fn preset(row: PresetRow) -> Preset {
     }
 }
 
+/// The first option leaves everything as it is, presets follow.
+fn auto_options(settings: &Settings) -> ModelRc<SharedString> {
+    let names = settings.presets.iter().map(|p| p.name.as_str());
+    list(std::iter::once(TEXTS.do_not_change.get()).chain(names))
+}
+
+fn option_index(preset: Option<usize>) -> i32 {
+    preset.map_or(0, |index| index as i32 + 1)
+}
+
+fn preset_index(option: i32) -> Option<usize> {
+    usize::try_from(option - 1).ok()
+}
+
 fn gpu_name(gpu: Option<Gpu>) -> &'static str {
     match gpu {
-        None => TEXTS.keep_gpu.get(),
+        None => TEXTS.do_not_change.get(),
         Some(Gpu::Optimus) => TEXTS.optimus.get(),
         Some(Gpu::Eco) => TEXTS.eco.get(),
     }
