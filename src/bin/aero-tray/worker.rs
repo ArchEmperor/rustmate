@@ -7,7 +7,7 @@ use aero::Result;
 use aero::command::hidden;
 use aero::firmware::Firmware;
 use aero::gpu::{self, Mux};
-use aero::machine::{open_firmware, plugged_in};
+use aero::machine::{Machine, plugged_in};
 use aero::performance::{self, Mode, Power};
 
 use crate::{gigabyte, settings};
@@ -39,7 +39,7 @@ pub struct State {
 }
 
 struct Worker<F> {
-    firmware: Firmware,
+    machine: Machine,
     state: Arc<Mutex<State>>,
     dgpu_hot: bool,
     notify: F,
@@ -51,14 +51,14 @@ pub fn run(
     ready: impl FnOnce(Result<Arc<Mutex<State>>>),
     notify: impl Fn(),
 ) {
-    let (firmware, state) = match connect() {
+    let (machine, state) = match connect() {
         Ok(connected) => connected,
         Err(e) => return ready(Err(e)),
     };
     let state = Arc::new(Mutex::new(state));
     ready(Ok(state.clone()));
     let mut worker = Worker {
-        firmware,
+        machine,
         state,
         dgpu_hot: false,
         notify,
@@ -75,18 +75,19 @@ pub fn run(
     }
 }
 
-fn connect() -> Result<(Firmware, State)> {
-    let firmware = open_firmware()?;
+fn connect() -> Result<(Machine, State)> {
+    let machine = Machine::open()?;
+    let firmware = &machine.firmware;
     let state = State {
         mode: settings::load_mode(),
-        power: performance::power_source(&firmware, plugged_in()?)?,
+        power: performance::power_source(firmware, plugged_in()?)?,
         max_fan: false,
-        mux: gpu::mux(&firmware)?,
+        mux: gpu::mux(firmware)?,
         dgpu_on: gpu::dgpu_visible()?,
         busy: false,
         error: None,
     };
-    Ok((firmware, state))
+    Ok((machine, state))
 }
 
 impl<F: Fn()> Worker<F> {
@@ -115,7 +116,8 @@ impl<F: Fn()> Worker<F> {
                 self.apply_mode()
             }
             Command::MaxFan => {
-                performance::max_fan(&self.firmware)?;
+                let Machine { model, firmware } = &self.machine;
+                performance::max_fan(firmware, model.max_fan_duty)?;
                 self.update(|state| state.max_fan = true);
                 Ok(())
             }
@@ -139,7 +141,7 @@ impl<F: Fn()> Worker<F> {
             }
             Command::PowerChanged => {
                 sleep(POWER_SETTLE);
-                let power = performance::power_source(&self.firmware, plugged_in()?)?;
+                let power = performance::power_source(&self.machine.firmware, plugged_in()?)?;
                 if power == self.state().power {
                     return Ok(());
                 }
@@ -148,7 +150,7 @@ impl<F: Fn()> Worker<F> {
             }
             Command::Resumed => {
                 sleep(POWER_SETTLE);
-                let power = performance::power_source(&self.firmware, plugged_in()?)?;
+                let power = performance::power_source(&self.machine.firmware, plugged_in()?)?;
                 let dgpu_on = gpu::dgpu_visible()?;
                 self.update(|state| {
                     state.power = power;
@@ -161,7 +163,7 @@ impl<F: Fn()> Worker<F> {
 
     fn switch_dgpu(&mut self, switch: impl FnOnce(&Firmware) -> Result<()>) -> Result<()> {
         self.update(|state| state.busy = true);
-        let result = switch(&self.firmware);
+        let result = switch(&self.machine.firmware);
         let dgpu_on = gpu::dgpu_visible()?;
         self.update(|state| state.dgpu_on = dgpu_on);
         result
@@ -177,8 +179,10 @@ impl<F: Fn()> Worker<F> {
         else {
             return Ok(());
         };
-        self.dgpu_hot = performance::dgpu_is_hot(&self.firmware, mode, power)?;
-        performance::apply(&self.firmware, mode, power, self.dgpu_hot, dgpu_on)?;
+        let Machine { model, firmware } = &self.machine;
+        let profile = model.profile(mode, power);
+        self.dgpu_hot = performance::dgpu_is_hot(firmware, profile)?;
+        performance::apply(firmware, profile, self.dgpu_hot, dgpu_on)?;
         self.update(|state| state.max_fan = false);
         Ok(())
     }
@@ -192,9 +196,11 @@ impl<F: Fn()> Worker<F> {
         else {
             return Ok(());
         };
-        let hot = performance::dgpu_is_hot(&self.firmware, mode, power)?;
+        let Machine { model, firmware } = &self.machine;
+        let profile = model.profile(mode, power);
+        let hot = performance::dgpu_is_hot(firmware, profile)?;
         if hot != self.dgpu_hot {
-            performance::apply_cpu_limits(&self.firmware, mode, power, hot)?;
+            performance::apply_cpu_limits(firmware, profile, hot)?;
             self.dgpu_hot = hot;
         }
         Ok(())

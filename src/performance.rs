@@ -1,3 +1,4 @@
+use serde::Deserialize;
 use wmi::WMIResult;
 
 use crate::firmware::Firmware;
@@ -15,20 +16,41 @@ pub enum Power {
     BatteryOrUsbC,
 }
 
-#[derive(Debug, PartialEq)]
-struct Profile {
+#[derive(Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Profile {
     fan_mode: u8,
     auto_fan: u8,
     quiet: u8,
     gpu_boost: u8,
+    cpu: CpuLimits,
+    hot_dgpu: Option<HotDgpu>,
+}
+
+/// CPU gives up power once the dGPU gets this warm.
+#[derive(Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+struct HotDgpu {
+    from_celsius: u32,
+    cpu: CpuLimits,
 }
 
 /// Watts.
-#[derive(Debug, PartialEq)]
-struct CpuLimits {
-    fppt: u32,
-    sppt: u32,
-    spl: u32,
+#[derive(Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct CpuLimits {
+    pub fppt: u32,
+    pub sppt: u32,
+    pub spl: u32,
+}
+
+impl Profile {
+    pub fn cpu_limits(&self, dgpu_hot: bool) -> &CpuLimits {
+        match &self.hot_dgpu {
+            Some(hot) if dgpu_hot => &hot.cpu,
+            _ => &self.cpu,
+        }
+    }
 }
 
 impl Mode {
@@ -55,42 +77,6 @@ impl Mode {
     }
 }
 
-// Values: docs/gimate-internals.md
-fn profile(mode: Mode, power: Power) -> Profile {
-    match mode.available_on(power) {
-        Mode::Silent => Profile {
-            fan_mode: 0,
-            auto_fan: 0,
-            quiet: 1,
-            gpu_boost: 0,
-        },
-        Mode::Balance => Profile {
-            fan_mode: 1,
-            auto_fan: 0,
-            quiet: 0,
-            gpu_boost: (power == Power::Charger).into(),
-        },
-        Mode::Performance => Profile {
-            fan_mode: 2,
-            auto_fan: 1,
-            quiet: 0,
-            gpu_boost: 1,
-        },
-    }
-}
-
-fn cpu_limits(mode: Mode, power: Power, dgpu_hot: bool) -> CpuLimits {
-    let (fppt, sppt, spl) = match (power, mode.available_on(power), dgpu_hot) {
-        (Power::Charger, Mode::Silent, false) => (65, 65, 20),
-        (Power::Charger, Mode::Silent, true) => (65, 45, 20),
-        (Power::Charger, Mode::Performance, false) => (80, 80, 25),
-        (Power::Charger, _, _) => (80, 65, 25),
-        (Power::BatteryOrUsbC, Mode::Silent, _) => (30, 30, 15),
-        (Power::BatteryOrUsbC, _, _) => (54, 54, 20),
-    };
-    CpuLimits { fppt, sppt, spl }
-}
-
 pub fn power_source(firmware: &Firmware, plugged_in: bool) -> WMIResult<Power> {
     let usb_c = firmware.get("getPdChargeInStatus")? != 0;
     Ok(if plugged_in && !usb_c {
@@ -100,17 +86,12 @@ pub fn power_source(firmware: &Firmware, plugged_in: bool) -> WMIResult<Power> {
     })
 }
 
-/// Always false off the charger: limits there do not depend on temperature.
-pub fn dgpu_is_hot(firmware: &Firmware, mode: Mode, power: Power) -> WMIResult<bool> {
-    if power != Power::Charger {
+/// Always false when the profile does not depend on temperature.
+pub fn dgpu_is_hot(firmware: &Firmware, profile: &Profile) -> WMIResult<bool> {
+    let Some(hot) = &profile.hot_dgpu else {
         return Ok(false);
-    }
-    let threshold = match mode {
-        Mode::Silent => 66,
-        Mode::Balance => 65,
-        Mode::Performance => 67,
     };
-    Ok(dgpu_temperature(firmware)? >= threshold)
+    Ok(dgpu_temperature(firmware)? >= hot.from_celsius)
 }
 
 /// Reads the embedded controller, so a sleeping dGPU stays asleep.
@@ -120,12 +101,10 @@ pub fn dgpu_temperature(firmware: &Firmware) -> WMIResult<u32> {
 
 pub fn apply(
     firmware: &Firmware,
-    mode: Mode,
-    power: Power,
+    profile: &Profile,
     dgpu_hot: bool,
     dgpu_visible: bool,
 ) -> WMIResult<()> {
-    let profile = profile(mode, power);
     firmware.set("SetFanModeNotify", profile.fan_mode)?;
     firmware.set("SetFixedFanStatus", 0u8)?;
     firmware.set("SetStepFanStatus", 0u8)?;
@@ -134,16 +113,11 @@ pub fn apply(
     if dgpu_visible {
         firmware.set("SetNvPowerConfig", profile.gpu_boost)?;
     }
-    apply_cpu_limits(firmware, mode, power, dgpu_hot)
+    apply_cpu_limits(firmware, profile, dgpu_hot)
 }
 
-pub fn apply_cpu_limits(
-    firmware: &Firmware,
-    mode: Mode,
-    power: Power,
-    dgpu_hot: bool,
-) -> WMIResult<()> {
-    let limits = cpu_limits(mode, power, dgpu_hot);
+pub fn apply_cpu_limits(firmware: &Firmware, profile: &Profile, dgpu_hot: bool) -> WMIResult<()> {
+    let limits = profile.cpu_limits(dgpu_hot);
     firmware.set("SetApuParameter1", limits.fppt * 1000)?;
     firmware.set("SetApuParameter2", limits.sppt * 1000)?;
     firmware.set("SetApuParameter3", limits.spl * 1000)?;
@@ -151,42 +125,12 @@ pub fn apply_cpu_limits(
 }
 
 /// Stays on until the next `apply`.
-pub fn max_fan(firmware: &Firmware) -> WMIResult<()> {
-    const FULL_DUTY: u8 = 100;
+pub fn max_fan(firmware: &Firmware, duty: u8) -> WMIResult<()> {
     firmware.set("SetFanModeNotify", 3u8)?;
     firmware.set("SetAutoFanStatus", 0u8)?;
     firmware.set("SetNvThermalTarget", 0u8)?;
-    firmware.set("SetFixedFanSpeed", FULL_DUTY)?;
-    firmware.set("SetGPUFanDuty", FULL_DUTY)?;
+    firmware.set("SetFixedFanSpeed", duty)?;
+    firmware.set("SetGPUFanDuty", duty)?;
     firmware.set("SetStepFanStatus", 1u8)?;
     firmware.set("SetFixedFanStatus", 1u8)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn performance_falls_back_to_balance_without_charger() {
-        let (power, balance) = (Power::BatteryOrUsbC, Mode::Balance);
-        assert_eq!(profile(Mode::Performance, power), profile(balance, power));
-        assert_eq!(
-            cpu_limits(Mode::Performance, power, false),
-            cpu_limits(balance, power, false)
-        );
-    }
-
-    #[test]
-    fn charger_limits_match_gimate() {
-        let limits = |mode, hot| {
-            let l = cpu_limits(mode, Power::Charger, hot);
-            [l.fppt, l.sppt, l.spl]
-        };
-        assert_eq!(limits(Mode::Silent, false), [65, 65, 20]);
-        assert_eq!(limits(Mode::Silent, true), [65, 45, 20]);
-        assert_eq!(limits(Mode::Balance, false), [80, 65, 25]);
-        assert_eq!(limits(Mode::Balance, true), [80, 65, 25]);
-        assert_eq!(limits(Mode::Performance, false), [80, 80, 25]);
-        assert_eq!(limits(Mode::Performance, true), [80, 65, 25]);
-    }
 }

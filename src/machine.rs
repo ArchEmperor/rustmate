@@ -3,8 +3,12 @@ use wmi::{WMIConnection, WMIResult};
 
 use crate::Result;
 use crate::firmware::Firmware;
+use crate::model::Model;
 
-const SUPPORTED_MODEL: &str = "GIGABYTE AERO X16 2WH";
+pub struct Machine {
+    pub model: Model,
+    pub firmware: Firmware,
+}
 
 #[derive(Deserialize)]
 #[serde(rename = "Win32_ComputerSystem", rename_all = "PascalCase")]
@@ -18,12 +22,14 @@ struct BatteryStatus {
     power_online: bool,
 }
 
-pub fn open_firmware() -> Result<Firmware> {
-    let model = WMIConnection::new()?.get::<ComputerSystem>()?.model;
-    if model != SUPPORTED_MODEL {
-        return Err(format!("unsupported model: {model}").into());
+impl Machine {
+    pub fn open() -> Result<Self> {
+        let name = WMIConnection::new()?.get::<ComputerSystem>()?.model;
+        let model = Model::find(&name)?;
+        let firmware = Firmware::open()
+            .map_err(|e| format!("firmware unavailable, run as administrator: {e}"))?;
+        Ok(Self { model, firmware })
     }
-    Firmware::open().map_err(|e| format!("firmware unavailable, run as administrator: {e}").into())
 }
 
 pub fn plugged_in() -> WMIResult<bool> {

@@ -1,4 +1,4 @@
-use aero::machine::{open_firmware, plugged_in};
+use aero::machine::{Machine, plugged_in};
 use aero::performance::{self, Mode};
 use aero::{Result, gpu};
 
@@ -10,15 +10,20 @@ fn main() -> Result<()> {
     match args[..] {
         ["status"] => status(),
         ["mode", name] => set_mode(Mode::parse(name).ok_or(USAGE)?),
-        ["fan", "max"] => Ok(performance::max_fan(&open_firmware()?)?),
-        ["gpu", "eco"] => gpu::turn_off_dgpu(&open_firmware()?),
-        ["gpu", "optimus"] => gpu::turn_on_dgpu(&open_firmware()?),
+        ["fan", "max"] => max_fan(),
+        ["gpu", "eco"] => gpu::turn_off_dgpu(&Machine::open()?.firmware),
+        ["gpu", "optimus"] => gpu::turn_on_dgpu(&Machine::open()?.firmware),
         _ => Err(USAGE.into()),
     }
 }
 
+fn max_fan() -> Result<()> {
+    let Machine { model, firmware } = Machine::open()?;
+    Ok(performance::max_fan(&firmware, model.max_fan_duty)?)
+}
+
 fn status() -> Result<()> {
-    let firmware = open_firmware()?;
+    let firmware = Machine::open()?.firmware;
     println!(
         "power: {:?}",
         performance::power_source(&firmware, plugged_in()?)?
@@ -39,10 +44,11 @@ fn status() -> Result<()> {
 }
 
 fn set_mode(mode: Mode) -> Result<()> {
-    let firmware = open_firmware()?;
+    let Machine { model, firmware } = Machine::open()?;
     let power = performance::power_source(&firmware, plugged_in()?)?;
-    let hot = performance::dgpu_is_hot(&firmware, mode, power)?;
-    performance::apply(&firmware, mode, power, hot, gpu::dgpu_visible()?)?;
+    let profile = model.profile(mode, power);
+    let hot = performance::dgpu_is_hot(&firmware, profile)?;
+    performance::apply(&firmware, profile, hot, gpu::dgpu_visible()?)?;
     println!("applied {:?} on {power:?}", mode.available_on(power));
     Ok(())
 }

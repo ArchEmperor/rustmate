@@ -1,0 +1,41 @@
+# Sources and meaning: docs/gimate-internals.md. CPU limits are in watts.
+name = "GIGABYTE AERO X16 2WH"
+max_fan_duty = 100
+
+[charger.silent]
+fan_mode = 0
+auto_fan = 0
+quiet = 1
+gpu_boost = 0
+cpu = { fppt = 65, sppt = 65, spl = 20 }
+hot_dgpu = { from_celsius = 66, cpu = { fppt = 65, sppt = 45, spl = 20 } }
+
+[charger.balance]
+fan_mode = 1
+auto_fan = 0
+quiet = 0
+gpu_boost = 1
+cpu = { fppt = 80, sppt = 65, spl = 25 }
+hot_dgpu = { from_celsius = 65, cpu = { fppt = 80, sppt = 65, spl = 25 } }
+
+[charger.performance]
+fan_mode = 2
+auto_fan = 1
+quiet = 0
+gpu_boost = 1
+cpu = { fppt = 80, sppt = 80, spl = 25 }
+hot_dgpu = { from_celsius = 67, cpu = { fppt = 80, sppt = 65, spl = 25 } }
+
+[battery.silent]
+fan_mode = 0
+auto_fan = 0
+quiet = 1
+gpu_boost = 0
+cpu = { fppt = 30, sppt = 30, spl = 15 }
+
+[battery.balance]
+fan_mode = 1
+auto_fan = 0
+quiet = 0
+gpu_boost = 0
+cpu = { fppt = 54, sppt = 54, spl = 20 }
