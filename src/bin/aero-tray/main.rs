@@ -5,7 +5,10 @@ mod gigabyte;
 mod i18n;
 mod icon;
 mod menu;
+mod preset;
 mod settings;
+mod status;
+mod window;
 mod worker;
 
 use std::sync::mpsc::{self, Sender};
@@ -28,6 +31,7 @@ const WM_TRAY: u32 = WM_APP;
 const WM_STATE: u32 = WM_APP + 1;
 
 struct App {
+    window: isize,
     commands: Sender<Command>,
     state: Arc<Mutex<State>>,
     taskbar_created: u32,
@@ -36,9 +40,7 @@ struct App {
 static APP: OnceLock<App> = OnceLock::new();
 
 fn main() {
-    if let Err(e) = run() {
-        message(&i18n::error(&*e), MB_ICONERROR);
-    }
+    report(run());
 }
 
 fn run() -> aero::Result<()> {
@@ -46,6 +48,10 @@ fn run() -> aero::Result<()> {
         let _single_instance = CreateMutexW(None, false, w!("AeroTraySingleInstance"))?;
         if GetLastError() == ERROR_ALREADY_EXISTS {
             return Ok(());
+        }
+        settings::load()?;
+        if let Some(language) = settings::get().language {
+            i18n::set_language(language);
         }
         let window = create_window()?;
         let taskbar_created = RegisterWindowMessageW(w!("TaskbarCreated"));
@@ -59,14 +65,12 @@ fn run() -> aero::Result<()> {
             worker::run(
                 received,
                 |state| drop(ready.send(state.map_err(|e| i18n::error(&*e)))),
-                || {
-                    let window = HWND(target as *mut _);
-                    let _ = PostMessageW(Some(window), WM_STATE, WPARAM(0), LPARAM(0));
-                },
+                || notify(target),
             )
         });
         let state = started.recv()??;
         let _ = APP.set(App {
+            window: target,
             commands,
             state,
             taskbar_created,
@@ -74,10 +78,7 @@ fn run() -> aero::Result<()> {
         show_icon(window, NIM_ADD)?;
         RegisterSuspendResumeNotification(HANDLE(window.0), DEVICE_NOTIFY_WINDOW_HANDLE)?;
 
-        let mut msg = MSG::default();
-        while GetMessageW(&mut msg, None, 0, 0).as_bool() {
-            DispatchMessageW(&msg);
-        }
+        slint::run_event_loop_until_quit()?;
         let _ = Shell_NotifyIconW(NIM_DELETE, &icon_data(window));
     }
     Ok(())
@@ -116,18 +117,22 @@ extern "system" fn window_proc(window: HWND, msg: u32, wparam: WPARAM, lparam: L
         return unsafe { DefWindowProcW(window, msg, wparam, lparam) };
     };
     match msg {
-        WM_TRAY if matches!(lparam.0 as u32, WM_LBUTTONUP | WM_RBUTTONUP) => {
-            if let Err(e) = open_menu(app, window) {
-                message(&i18n::error(&*e), MB_ICONERROR);
-            }
+        WM_TRAY => match lparam.0 as u32 {
+            // Slint cannot create a window while it is handling a message.
+            WM_LBUTTONUP => drop(slint::invoke_from_event_loop(|| report(window::open(app)))),
+            WM_RBUTTONUP => report(open_menu(app, window)),
+            _ => {}
+        },
+        WM_STATE => {
+            drop(show_icon(window, NIM_MODIFY));
+            window::refresh(&app.state());
         }
-        WM_STATE => drop(show_icon(window, NIM_MODIFY)),
         WM_POWERBROADCAST => match wparam.0 as u32 {
             PBT_APMPOWERSTATUSCHANGE => app.send(Command::PowerChanged),
             PBT_APMRESUMEAUTOMATIC => app.send(Command::Resumed),
             _ => {}
         },
-        WM_DESTROY => unsafe { PostQuitMessage(0) },
+        WM_DESTROY => drop(slint::quit_event_loop()),
         _ if msg == app.taskbar_created => drop(show_icon(window, NIM_ADD)),
         _ => return unsafe { DefWindowProcW(window, msg, wparam, lparam) },
     }
@@ -138,14 +143,34 @@ impl App {
     fn send(&self, command: Command) {
         let _ = self.commands.send(command);
     }
+
+    fn state(&self) -> State {
+        self.state.lock().unwrap().clone()
+    }
+
+    fn state_changed(&self) {
+        notify(self.window);
+    }
+}
+
+fn notify(window: isize) {
+    let window = HWND(window as *mut _);
+    let _ = unsafe { PostMessageW(Some(window), WM_STATE, WPARAM(0), LPARAM(0)) };
+}
+
+fn report(result: aero::Result<()>) {
+    if let Err(e) = result {
+        message(&i18n::error(&*e), MB_ICONERROR);
+    }
 }
 
 fn open_menu(app: &App, window: HWND) -> aero::Result<()> {
-    let state = app.state.lock().unwrap().clone();
-    let autostart = autostart::is_enabled();
+    let state = app.state();
+    let presets = settings::get().presets;
     let blocked = gigabyte::is_blocked();
     let dgpu_only = state.mux == Mux::Discrete;
-    match menu::show(window, &state, autostart, blocked)? {
+    match menu::show(window, &state, &presets, autostart::is_enabled(), blocked)? {
+        Some(Choice::Preset(index)) => app.send(Command::ApplyPreset(presets[index].clone())),
         Some(Choice::Mode(mode)) => app.send(Command::SetMode(mode)),
         Some(Choice::MaxFan) => app.send(match state.mode {
             Some(mode) if state.max_fan => Command::SetMode(mode),
@@ -155,8 +180,7 @@ fn open_menu(app: &App, window: HWND) -> aero::Result<()> {
         Some(Choice::Optimus) => app.send(Command::TurnOnDgpu),
         Some(Choice::Eco) => app.send(Command::TurnOffDgpu),
         Some(Choice::DgpuOnly) if !dgpu_only => restart_with(app, Mux::Discrete),
-        Some(Choice::Autostart) if autostart => autostart::disable()?,
-        Some(Choice::Autostart) => autostart::enable()?,
+        Some(Choice::Autostart) => autostart::toggle()?,
         Some(Choice::BlockGigabyte) => app.send(Command::BlockGigabyte(blocked == Some(false))),
         Some(Choice::Exit) => unsafe { DestroyWindow(window)? },
         Some(Choice::DgpuOnly) | None => {}
@@ -201,22 +225,15 @@ fn show_icon(window: HWND, action: NOTIFY_ICON_MESSAGE) -> Result<()> {
         let error = state.error.take();
         (state.clone(), error)
     };
-    let mode = state.mode.map_or(TEXTS.no_mode.get(), |mode| {
-        i18n::mode(mode.available_on(state.power))
-    });
-    let gpu = match (state.busy, state.mux, state.dgpu_on) {
-        (true, ..) => TEXTS.switching_gpu.get(),
-        (_, Mux::Discrete, _) => TEXTS.dgpu_only.get(),
-        (_, _, true) => TEXTS.optimus.get(),
-        (_, _, false) => TEXTS.eco.get(),
-    };
-
     let icon = icon::create(state.mode, state.dgpu_on)?;
     let mut data = icon_data(window);
     data.uFlags = NIF_ICON | NIF_TIP | NIF_MESSAGE;
     data.uCallbackMessage = WM_TRAY;
     data.hIcon = icon;
-    copy_text(&mut data.szTip, &format!("Aero: {mode}, {gpu}"));
+    copy_text(
+        &mut data.szTip,
+        &format!("Aero: {}, {}", status::mode(&state), status::gpu(&state)),
+    );
     if let Some(error) = error {
         data.uFlags |= NIF_INFO;
         data.dwInfoFlags = NIIF_WARNING;

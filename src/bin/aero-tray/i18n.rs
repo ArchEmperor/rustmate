@@ -1,8 +1,8 @@
-use std::sync::LazyLock;
+use std::sync::{LazyLock, RwLock};
 
 use aero::error::Error;
 use aero::performance::Mode;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
 
 const LOCALES: &str = include_str!("locales.toml");
@@ -10,19 +10,45 @@ const LOCALES: &str = include_str!("locales.toml");
 pub static TEXTS: LazyLock<Texts> =
     LazyLock::new(|| toml::from_str(LOCALES).expect("locales.toml is covered by a test"));
 
-static LANGUAGE: LazyLock<Language> = LazyLock::new(|| {
-    const PRIMARY_LANGUAGE: u16 = 0x3ff;
-    match unsafe { GetUserDefaultUILanguage() } & PRIMARY_LANGUAGE {
-        0x19 => Language::Russian,
-        0x22 => Language::Ukrainian,
-        _ => Language::English,
-    }
-});
+static LANGUAGE: LazyLock<RwLock<Language>> = LazyLock::new(|| Language::of_windows().into());
 
-enum Language {
+#[derive(Clone, Copy, Deserialize, PartialEq, Serialize)]
+pub enum Language {
+    #[serde(rename = "en")]
     English,
+    #[serde(rename = "ru")]
     Russian,
+    #[serde(rename = "uk")]
     Ukrainian,
+}
+
+impl Language {
+    pub const ALL: [Self; 3] = [Self::English, Self::Russian, Self::Ukrainian];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::English => "English",
+            Self::Russian => "Русский",
+            Self::Ukrainian => "Українська",
+        }
+    }
+
+    fn of_windows() -> Self {
+        const PRIMARY_LANGUAGE: u16 = 0x3ff;
+        match unsafe { GetUserDefaultUILanguage() } & PRIMARY_LANGUAGE {
+            0x19 => Self::Russian,
+            0x22 => Self::Ukrainian,
+            _ => Self::English,
+        }
+    }
+}
+
+pub fn language() -> Language {
+    *LANGUAGE.read().unwrap()
+}
+
+pub fn set_language(language: Language) {
+    *LANGUAGE.write().unwrap() = language;
 }
 
 #[derive(Deserialize)]
@@ -52,6 +78,26 @@ pub struct Texts {
     pub block_gigabyte: Text,
     pub exit: Text,
     pub restart_question: Text,
+    pub mode: Text,
+    pub power: Text,
+    pub charger: Text,
+    pub battery: Text,
+    pub gpu: Text,
+    pub temperature: Text,
+    pub fans: Text,
+    pub rpm: Text,
+    pub presets: Text,
+    pub no_presets: Text,
+    pub new_preset: Text,
+    pub name: Text,
+    pub keep_gpu: Text,
+    pub apply: Text,
+    pub edit: Text,
+    pub delete: Text,
+    pub save: Text,
+    pub cancel: Text,
+    pub settings: Text,
+    pub language: Text,
     unsupported_model: Text,
     firmware_unavailable: Text,
     eco_unsupported: Text,
@@ -64,7 +110,7 @@ pub struct Texts {
 
 impl Text {
     pub fn get(&self) -> &str {
-        let translation = match *LANGUAGE {
+        let translation = match language() {
             Language::English => None,
             Language::Russian => self.ru.as_deref(),
             Language::Ukrainian => self.uk.as_deref(),

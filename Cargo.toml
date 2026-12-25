@@ -15,7 +15,8 @@ test = false
 
 [dependencies]
 serde = { version = "1.0.230", features = ["derive"] }
-toml = { version = "1.2.3", default-features = false, features = ["parse", "serde"] }
+slint = { version = "1.19.1", default-features = false, features = ["std", "compat-1-18", "backend-winit", "renderer-software", "accessibility"] }
+toml = { version = "1.2.3", default-features = false, features = ["display", "parse", "serde"] }
 windows = { version = "0.62.2", features = [
     "Win32_Globalization",
     "Win32_Graphics_Gdi",
@@ -34,3 +35,6 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+[build-dependencies]
+slint-build = "1.19.1"

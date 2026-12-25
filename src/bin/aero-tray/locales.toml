@@ -115,3 +115,101 @@ uk = "dGPU не вимкнулася. Виберіть Optimus, щоб відн�
 en = "The dGPU did not come back. Try again or restart"
 ru = "dGPU не включилась. Попробуйте ещё раз или перезагрузитесь"
 uk = "dGPU не увімкнулася. Спробуйте ще раз або перезавантажтеся"
+
+[mode]
+en = "Mode"
+ru = "Режим"
+uk = "Режим"
+
+[power]
+en = "Power"
+ru = "Питание"
+uk = "Живлення"
+
+[charger]
+en = "Charger"
+ru = "Зарядка"
+uk = "Зарядка"
+
+[battery]
+en = "Battery or USB-C"
+ru = "Батарея или USB-C"
+uk = "Батарея або USB-C"
+
+[gpu]
+en = "GPU"
+
+[temperature]
+en = "dGPU temperature"
+ru = "Температура dGPU"
+uk = "Температура dGPU"
+
+[fans]
+en = "Fans"
+ru = "Кулеры"
+uk = "Кулери"
+
+[rpm]
+en = "rpm"
+ru = "об/мин"
+uk = "об/хв"
+
+[presets]
+en = "Presets"
+ru = "Пресеты"
+uk = "Пресети"
+
+[no_presets]
+en = "A preset switches the mode, GPU and fans in one click. It also appears in the tray menu."
+ru = "Пресет одним кликом меняет режим, GPU и кулеры. Он появится и в меню трея."
+uk = "Пресет одним кліком змінює режим, GPU та кулери. Він з'явиться і в меню трея."
+
+[new_preset]
+en = "New preset"
+ru = "Новый пресет"
+uk = "Новий пресет"
+
+[name]
+en = "Name"
+ru = "Имя"
+uk = "Назва"
+
+[keep_gpu]
+en = "Do not change"
+ru = "Не менять"
+uk = "Не змінювати"
+
+[apply]
+en = "Apply"
+ru = "Применить"
+uk = "Застосувати"
+
+[edit]
+en = "Edit"
+ru = "Изменить"
+uk = "Змінити"
+
+[delete]
+en = "Delete"
+ru = "Удалить"
+uk = "Видалити"
+
+[save]
+en = "Save"
+ru = "Сохранить"
+uk = "Зберегти"
+
+[cancel]
+en = "Cancel"
+ru = "Отмена"
+uk = "Скасувати"
+
+[settings]
+en = "Settings"
+ru = "Настройки"
+uk = "Налаштування"
+
+[language]
+en = "Language"
+ru = "Язык"
+uk = "Мова"

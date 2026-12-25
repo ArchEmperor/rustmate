@@ -1,9 +1,11 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use wmi::WMIResult;
 
 use crate::firmware::Firmware;
+use crate::sensors::dgpu_temperature;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Mode {
     Silent,
     Balance,
@@ -92,11 +94,6 @@ pub fn dgpu_is_hot(firmware: &Firmware, profile: &Profile) -> WMIResult<bool> {
         return Ok(false);
     };
     Ok(dgpu_temperature(firmware)? >= hot.from_celsius)
-}
-
-/// Reads the embedded controller, so a sleeping dGPU stays asleep.
-pub fn dgpu_temperature(firmware: &Firmware) -> WMIResult<u32> {
-    firmware.get("getGpuTemp1")
 }
 
 pub fn apply(

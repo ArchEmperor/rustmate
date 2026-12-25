@@ -1,6 +1,6 @@
 use aero::machine::{Machine, plugged_in};
 use aero::performance::{self, Mode};
-use aero::{Result, gpu};
+use aero::{Result, gpu, sensors};
 
 const USAGE: &str = "usage: aero status | aero mode silent|balance|performance | aero fan max | aero gpu eco|optimus";
 
@@ -30,16 +30,11 @@ fn status() -> Result<()> {
     );
     println!("mux:   {:?}", gpu::mux(&firmware)?);
     println!("dgpu:  {}", if gpu::dgpu_visible()? { "on" } else { "off" });
-    println!(
-        "dgpu temperature: {}",
-        performance::dgpu_temperature(&firmware)?
-    );
+    let sensors = sensors::read(&firmware)?;
+    let [first, second] = sensors.fan_rpm;
+    println!("dgpu temperature: {}", sensors.dgpu_celsius);
     println!("auto fan: {}", firmware.get("GetAutoFanStatus")?);
-    println!(
-        "fans: {} / {} rpm",
-        firmware.get("getRpm1")?,
-        firmware.get("getRpm2")?
-    );
+    println!("fans: {first} / {second} rpm");
     Ok(())
 }
 

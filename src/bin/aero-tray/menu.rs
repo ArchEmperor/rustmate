@@ -5,10 +5,12 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, Result};
 
 use crate::i18n::{self, TEXTS};
+use crate::preset::Preset;
 use crate::worker::State;
 
 #[derive(Clone, Copy)]
 pub enum Choice {
+    Preset(usize),
     Mode(Mode),
     MaxFan,
     Optimus,
@@ -20,24 +22,32 @@ pub enum Choice {
 }
 
 struct Item {
-    label: &'static str,
+    label: String,
     choice: Choice,
     checked: bool,
     enabled: bool,
 }
 
-fn groups(state: &State, autostart: bool, gigabyte_blocked: Option<bool>) -> [Vec<Item>; 3] {
-    let item = |label, choice, checked| Item {
-        label,
+fn groups(
+    state: &State,
+    presets: &[Preset],
+    autostart: bool,
+    gigabyte_blocked: Option<bool>,
+) -> [Vec<Item>; 4] {
+    let item = |label: &str, choice, checked| Item {
+        label: label.into(),
         choice,
         checked,
         enabled: true,
     };
-    let gpu = |label, choice, checked| Item {
-        label,
-        choice,
-        checked,
+    let gpu = |label: &str, choice, checked| Item {
         enabled: !state.busy,
+        ..item(label, choice, checked)
+    };
+    let preset = |(index, preset): (usize, &Preset)| {
+        // A single & would underline the next letter.
+        let label = preset.name.replace('&', "&&");
+        gpu(&label, Choice::Preset(index), state.matches(preset))
     };
     let mode = |label, mode: Mode| item(label, Choice::Mode(mode), state.mode == Some(mode));
     let performance = match state.power {
@@ -52,6 +62,7 @@ fn groups(state: &State, autostart: bool, gigabyte_blocked: Option<bool>) -> [Ve
     );
     eco.enabled &= !dgpu_only;
     [
+        presets.iter().enumerate().map(preset).collect(),
         vec![
             mode(i18n::mode(Mode::Silent), Mode::Silent),
             mode(i18n::mode(Mode::Balance), Mode::Balance),
@@ -70,10 +81,12 @@ fn groups(state: &State, autostart: bool, gigabyte_blocked: Option<bool>) -> [Ve
         vec![
             item(TEXTS.autostart.get(), Choice::Autostart, autostart),
             Item {
-                label: TEXTS.block_gigabyte.get(),
-                choice: Choice::BlockGigabyte,
-                checked: gigabyte_blocked == Some(true),
                 enabled: gigabyte_blocked.is_some(),
+                ..item(
+                    TEXTS.block_gigabyte.get(),
+                    Choice::BlockGigabyte,
+                    gigabyte_blocked == Some(true),
+                )
             },
             item(TEXTS.exit.get(), Choice::Exit, false),
         ],
@@ -83,10 +96,11 @@ fn groups(state: &State, autostart: bool, gigabyte_blocked: Option<bool>) -> [Ve
 pub fn show(
     window: HWND,
     state: &State,
+    presets: &[Preset],
     autostart: bool,
     gigabyte_blocked: Option<bool>,
 ) -> Result<Option<Choice>> {
-    let groups = groups(state, autostart, gigabyte_blocked);
+    let groups = groups(state, presets, autostart, gigabyte_blocked);
     let mut choices = Vec::new();
     unsafe {
         let menu = CreatePopupMenu()?;
@@ -103,7 +117,7 @@ pub fn show(
                 if !item.enabled {
                     flags |= MF_GRAYED;
                 }
-                AppendMenuW(menu, flags, choices.len(), &HSTRING::from(item.label))?;
+                AppendMenuW(menu, flags, choices.len(), &HSTRING::from(&item.label))?;
             }
         }
         let mut cursor = POINT::default();

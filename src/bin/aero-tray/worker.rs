@@ -9,7 +9,9 @@ use aero::firmware::Firmware;
 use aero::gpu::{self, Mux};
 use aero::machine::{Machine, plugged_in};
 use aero::performance::{self, Mode, Power};
+use aero::sensors::{self, Sensors};
 
+use crate::preset::{Gpu, Preset};
 use crate::{gigabyte, i18n, settings};
 
 const TEMPERATURE_POLL: Duration = Duration::from_secs(5);
@@ -17,6 +19,7 @@ const TEMPERATURE_POLL: Duration = Duration::from_secs(5);
 const POWER_SETTLE: Duration = Duration::from_secs(2);
 
 pub enum Command {
+    ApplyPreset(Preset),
     SetMode(Mode),
     MaxFan,
     TurnOffDgpu,
@@ -25,6 +28,7 @@ pub enum Command {
     BlockGigabyte(bool),
     PowerChanged,
     Resumed,
+    ReadSensors,
 }
 
 #[derive(Clone)]
@@ -35,7 +39,17 @@ pub struct State {
     pub mux: Mux,
     pub dgpu_on: bool,
     pub busy: bool,
+    pub sensors: Option<Sensors>,
     pub error: Option<String>,
+}
+
+impl State {
+    pub fn matches(&self, preset: &Preset) -> bool {
+        let gpu_matches = preset
+            .gpu
+            .is_none_or(|gpu| self.mux != Mux::Discrete && self.dgpu_on == (gpu == Gpu::Optimus));
+        self.mode == Some(preset.mode) && self.max_fan == preset.max_fans && gpu_matches
+    }
 }
 
 struct Worker<F> {
@@ -63,7 +77,7 @@ pub fn run(
         dgpu_hot: false,
         notify,
     };
-    worker.report(Worker::apply_mode);
+    worker.report(Worker::apply);
 
     loop {
         match commands.recv_timeout(TEMPERATURE_POLL) {
@@ -79,12 +93,13 @@ fn connect() -> Result<(Machine, State)> {
     let machine = Machine::open()?;
     let firmware = &machine.firmware;
     let state = State {
-        mode: settings::load_mode(),
+        mode: settings::get().mode,
         power: performance::power_source(firmware, plugged_in()?)?,
         max_fan: false,
         mux: gpu::mux(firmware)?,
         dgpu_on: gpu::dgpu_visible()?,
         busy: false,
+        sensors: None,
         error: None,
     };
     Ok((machine, state))
@@ -110,21 +125,25 @@ impl<F: Fn()> Worker<F> {
 
     fn handle(&mut self, command: Command) -> Result<()> {
         match command {
-            Command::SetMode(mode) => {
-                self.update(|state| state.mode = Some(mode));
-                settings::save_mode(mode)?;
-                self.apply_mode()
+            Command::ApplyPreset(preset) => {
+                let switched = match preset.gpu {
+                    Some(Gpu::Optimus) => self.switch_dgpu(gpu::turn_on_dgpu),
+                    Some(Gpu::Eco) => self.switch_dgpu(gpu::turn_off_dgpu),
+                    None => Ok(()),
+                };
+                // A dGPU that refused to switch must not block the rest.
+                self.set_mode(preset.mode, preset.max_fans)?;
+                switched
             }
+            Command::SetMode(mode) => self.set_mode(mode, false),
             Command::MaxFan => {
-                let Machine { model, firmware } = &self.machine;
-                performance::max_fan(firmware, model.max_fan_duty)?;
                 self.update(|state| state.max_fan = true);
-                Ok(())
+                self.apply()
             }
             Command::TurnOffDgpu => self.switch_dgpu(gpu::turn_off_dgpu),
             Command::TurnOnDgpu => {
                 self.switch_dgpu(gpu::turn_on_dgpu)?;
-                self.apply_mode()
+                self.apply()
             }
             Command::SetMuxAndRestart(mux) => {
                 self.switch_dgpu(|firmware| gpu::set_mux(firmware, mux))?;
@@ -137,7 +156,7 @@ impl<F: Fn()> Worker<F> {
             Command::BlockGigabyte(blocked) => {
                 gigabyte::set_blocked(blocked)?;
                 // GiMATE may have changed the mode while it was running.
-                self.apply_mode()
+                self.apply()
             }
             Command::PowerChanged => {
                 sleep(POWER_SETTLE);
@@ -146,7 +165,7 @@ impl<F: Fn()> Worker<F> {
                     return Ok(());
                 }
                 self.update(|state| state.power = power);
-                self.apply_mode()
+                self.apply()
             }
             Command::Resumed => {
                 sleep(POWER_SETTLE);
@@ -156,9 +175,25 @@ impl<F: Fn()> Worker<F> {
                     state.power = power;
                     state.dgpu_on = dgpu_on;
                 });
-                self.apply_mode()
+                self.apply()
+            }
+            Command::ReadSensors => {
+                // Frequent readings keep the idle timeout from firing.
+                drop(self.follow_temperature());
+                let sensors = sensors::read(&self.machine.firmware).ok();
+                self.update(|state| state.sensors = sensors);
+                Ok(())
             }
         }
+    }
+
+    fn set_mode(&mut self, mode: Mode, max_fan: bool) -> Result<()> {
+        self.update(|state| {
+            state.mode = Some(mode);
+            state.max_fan = max_fan;
+        });
+        settings::update(|settings| settings.mode = Some(mode))?;
+        self.apply()
     }
 
     fn switch_dgpu(&mut self, switch: impl FnOnce(&Firmware) -> Result<()>) -> Result<()> {
@@ -169,21 +204,17 @@ impl<F: Fn()> Worker<F> {
         result
     }
 
-    fn apply_mode(&mut self) -> Result<()> {
-        let State {
-            mode: Some(mode),
-            power,
-            dgpu_on,
-            ..
-        } = self.state()
-        else {
-            return Ok(());
-        };
+    fn apply(&mut self) -> Result<()> {
+        let state = self.state();
         let Machine { model, firmware } = &self.machine;
-        let profile = model.profile(mode, power);
-        self.dgpu_hot = performance::dgpu_is_hot(firmware, profile)?;
-        performance::apply(firmware, profile, self.dgpu_hot, dgpu_on)?;
-        self.update(|state| state.max_fan = false);
+        if let Some(mode) = state.mode {
+            let profile = model.profile(mode, state.power);
+            self.dgpu_hot = performance::dgpu_is_hot(firmware, profile)?;
+            performance::apply(firmware, profile, self.dgpu_hot, state.dgpu_on)?;
+        }
+        if state.max_fan {
+            performance::max_fan(firmware, model.max_fan_duty)?;
+        }
         Ok(())
     }
 

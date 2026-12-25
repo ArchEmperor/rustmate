@@ -13,8 +13,12 @@ pub fn is_enabled() -> bool {
         .is_ok_and(|query| query.status.success())
 }
 
+pub fn toggle() -> Result<()> {
+    if is_enabled() { disable() } else { enable() }
+}
+
 /// The task starts elevated, so its exe must live where only admins can write.
-pub fn enable() -> Result<()> {
+fn enable() -> Result<()> {
     let installed = PathBuf::from(env::var_os("ProgramFiles").ok_or("no ProgramFiles")?)
         .join("AeroTray\\aero-tray.exe");
     let current = env::current_exe()?;
@@ -37,6 +41,6 @@ pub fn enable() -> Result<()> {
     powershell(&script)
 }
 
-pub fn disable() -> Result<()> {
+fn disable() -> Result<()> {
     run(hidden("schtasks.exe").args(["/delete", "/tn", TASK, "/f"]))
 }
