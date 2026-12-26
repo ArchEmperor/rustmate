@@ -1,7 +1,7 @@
 //! State as text, shared by the tray tooltip and the window.
 
-use aero::gpu::Mux;
-use aero::performance::Power;
+use rustmate::gpu::Mux;
+use rustmate::performance::Power;
 
 use crate::i18n::{self, TEXTS};
 use crate::worker::State;

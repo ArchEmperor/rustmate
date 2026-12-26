@@ -1,22 +1,22 @@
 [package]
-name = "aero"
+name = "rustmate"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
 
 [[bin]]
-name = "aero"
-path = "src/bin/aero.rs"
+name = "rustmate"
+path = "src/bin/rustmate.rs"
 
 # An elevated test binary could not run.
 [[bin]]
-name = "aero-tray"
-path = "src/bin/aero-tray/main.rs"
+name = "rustmate-tray"
+path = "src/bin/rustmate-tray/main.rs"
 test = false
 
 [dependencies]
 serde = { version = "1.0.230", features = ["derive"] }
-slint = { version = "1.19.1", default-features = false, features = ["std", "compat-1-18", "backend-winit", "renderer-software", "accessibility"] }
+slint = { version = "1.19.1", default-features = false, features = ["std", "compat-1-18", "backend-winit", "renderer-software", "accessibility", "unstable-winit-030"] }
 toml = { version = "1.2.3", default-features = false, features = ["display", "parse", "serde"] }
 windows = { version = "0.62.2", features = [
     "Win32_Globalization",
@@ -39,3 +39,4 @@ strip = true
 
 [build-dependencies]
 slint-build = "1.19.1"
+winresource = "0.1.34"

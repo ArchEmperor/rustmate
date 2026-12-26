@@ -3,13 +3,13 @@ use std::sync::{Arc, Mutex};
 use std::thread::sleep;
 use std::time::Duration;
 
-use aero::Result;
-use aero::command::hidden;
-use aero::firmware::Firmware;
-use aero::gpu::{self, Mux};
-use aero::machine::{Machine, plugged_in};
-use aero::performance::{self, Mode, Power};
-use aero::sensors::{self, Sensors};
+use rustmate::Result;
+use rustmate::command::hidden;
+use rustmate::firmware::Firmware;
+use rustmate::gpu::{self, Mux};
+use rustmate::machine::{Machine, plugged_in};
+use rustmate::performance::{self, Mode, Power};
+use rustmate::sensors::{self, Sensors};
 
 use crate::preset::{Gpu, Preset};
 use crate::{gigabyte, i18n, settings};

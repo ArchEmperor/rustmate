@@ -9,12 +9,22 @@ export component AboutWindow inherits Window {
     callback open-author();
 
     title: root.labels.title;
+    icon: @image-url("../../../assets/icon.png");
     preferred-width: 360px;
 
     VerticalBox {
         padding: 20px;
         spacing: 12px;
-        Text { text: "Aero " + root.labels.version; font-size: 20px; font-weight: 600; }
+        HorizontalLayout {
+            spacing: 12px;
+            Image { source: root.icon; width: 64px; height: 64px; }
+            Text {
+                text: "RustMate " + root.labels.version;
+                font-size: 20px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+        }
         Text { text: root.labels.unofficial; wrap: word-wrap; opacity: 0.7; }
         HorizontalLayout {
             spacing: 12px;

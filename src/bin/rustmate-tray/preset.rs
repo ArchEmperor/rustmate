@@ -1,4 +1,4 @@
-use aero::performance::Mode;
+use rustmate::performance::Mode;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

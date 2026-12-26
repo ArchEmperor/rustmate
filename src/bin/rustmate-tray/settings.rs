@@ -2,8 +2,8 @@ use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 use std::{env, fs, io};
 
-use aero::Result;
-use aero::performance::{Mode, Power};
+use rustmate::Result;
+use rustmate::performance::{Mode, Power};
 use serde::{Deserialize, Serialize};
 
 use crate::i18n::Language;
@@ -15,6 +15,8 @@ static SETTINGS: OnceLock<Mutex<Settings>> = OnceLock::new();
 pub struct Settings {
     pub mode: Option<Mode>,
     pub language: Option<Language>,
+    /// Top left corner of the main window in physical pixels.
+    pub window_position: Option<(i32, i32)>,
     #[serde(default)]
     pub auto: AutoPresets,
     #[serde(default)]
@@ -48,7 +50,7 @@ impl Settings {
 }
 
 fn file() -> PathBuf {
-    PathBuf::from(env::var_os("LOCALAPPDATA").unwrap_or_default()).join("aero-tray\\settings.toml")
+    PathBuf::from(env::var_os("LOCALAPPDATA").unwrap_or_default()).join("RustMate\\settings.toml")
 }
 
 /// A broken file is an error, otherwise the next save would erase the presets.
@@ -95,6 +97,7 @@ mod tests {
         let settings = Settings {
             mode: Some(Mode::Performance),
             language: None,
+            window_position: Some((-1200, 40)),
             auto: AutoPresets {
                 charger: Some(1),
                 battery: None,
@@ -105,6 +108,7 @@ mod tests {
         let loaded: Settings = toml::from_str(&text).unwrap();
         assert_eq!(loaded.presets, settings.presets);
         assert_eq!(loaded.mode, settings.mode);
+        assert_eq!(loaded.window_position, settings.window_position);
         assert_eq!(loaded.auto, settings.auto);
     }
 

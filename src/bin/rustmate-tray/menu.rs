@@ -1,5 +1,5 @@
-use aero::gpu::Mux;
-use aero::performance::{Mode, Power};
+use rustmate::gpu::Mux;
+use rustmate::performance::{Mode, Power};
 use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, Result};

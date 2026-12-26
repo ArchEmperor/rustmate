@@ -1,10 +1,10 @@
 use std::path::PathBuf;
 use std::{env, fs};
 
-use aero::Result;
-use aero::command::{hidden, powershell, run};
+use rustmate::Result;
+use rustmate::command::{hidden, powershell, run};
 
-const TASK: &str = "AeroTray";
+const TASK: &str = "RustMate";
 
 pub fn is_enabled() -> bool {
     hidden("schtasks.exe")
@@ -20,7 +20,7 @@ pub fn toggle() -> Result<()> {
 /// The task starts elevated, so its exe must live where only admins can write.
 fn enable() -> Result<()> {
     let installed = PathBuf::from(env::var_os("ProgramFiles").ok_or("no ProgramFiles")?)
-        .join("AeroTray\\aero-tray.exe");
+        .join("RustMate\\rustmate-tray.exe");
     let current = env::current_exe()?;
     if current != installed {
         fs::create_dir_all(installed.parent().ok_or("no install folder")?)?;

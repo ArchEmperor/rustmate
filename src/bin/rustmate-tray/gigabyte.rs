@@ -1,5 +1,5 @@
-use aero::Result;
-use aero::command::powershell;
+use rustmate::Result;
+use rustmate::command::powershell;
 use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::core::w;

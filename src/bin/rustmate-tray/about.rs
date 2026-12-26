@@ -1,12 +1,12 @@
 use std::cell::RefCell;
 
-use aero::Result;
-use aero::command::hidden;
+use rustmate::Result;
+use rustmate::command::hidden;
 use slint::{ComponentHandle, Weak};
 
 use crate::i18n::TEXTS;
 use crate::report;
-use crate::window::{AboutLabels, AboutWindow};
+use crate::window::{AboutLabels, AboutWindow, show_focused};
 
 const AUTHOR_URL: &str = "https://github.com/ArchEmperor";
 
@@ -16,7 +16,7 @@ thread_local! {
 
 pub fn open() -> Result<()> {
     if let Some(ui) = OPENED.with_borrow(Weak::upgrade) {
-        return Ok(ui.show()?);
+        return show_focused(&ui);
     }
     let ui = AboutWindow::new()?;
     ui.set_labels(AboutLabels {
@@ -31,7 +31,7 @@ pub fn open() -> Result<()> {
         let explorer = hidden("explorer.exe").arg(AUTHOR_URL).spawn();
         report(explorer.map(drop).map_err(Into::into));
     });
-    ui.show()?;
+    show_focused(&ui)?;
     OPENED.set(ui.as_weak());
     Ok(())
 }

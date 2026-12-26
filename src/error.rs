@@ -30,7 +30,9 @@ impl Display for Error {
                 "close these apps first, they use the dGPU: {}",
                 apps.join(", ")
             ),
-            Self::DgpuStillOn => write!(f, "dGPU is still on, run `aero gpu optimus` to restore"),
+            Self::DgpuStillOn => {
+                write!(f, "dGPU is still on, run `rustmate gpu optimus` to restore")
+            }
             Self::DgpuMissing => write!(f, "dGPU did not come back, retry or reboot"),
         }
     }

@@ -1,13 +1,18 @@
-fn main() {
-    slint_build::compile("src/bin/aero-tray/window.slint").unwrap();
+use slint_build::{CompilerConfiguration, EmbedResourcesKind};
 
-    let manifest = "src/bin/aero-tray/aero-tray.manifest";
-    let path = std::env::current_dir().unwrap().join(manifest);
+fn main() {
+    let config = CompilerConfiguration::new().embed_resources(EmbedResourcesKind::EmbedFiles);
+    slint_build::compile_with_config("src/bin/rustmate-tray/window.slint", config).unwrap();
+
+    let manifest = "src/bin/rustmate-tray/rustmate-tray.manifest";
+    let icon = "assets/icon.ico";
     println!("cargo:rerun-if-changed={manifest}");
-    println!("cargo:rustc-link-arg-bin=aero-tray=/MANIFEST:EMBED");
-    println!("cargo:rustc-link-arg-bin=aero-tray=/MANIFESTUAC:NO");
-    println!(
-        "cargo:rustc-link-arg-bin=aero-tray=/MANIFESTINPUT:{}",
-        path.display()
-    );
+    println!("cargo:rerun-if-changed={icon}");
+    winresource::WindowsResource::new()
+        .set("ProductName", "RustMate")
+        .set("FileDescription", "RustMate")
+        .set_icon(icon)
+        .set_manifest_file(manifest)
+        .compile_for("rustmate-tray")
+        .unwrap();
 }

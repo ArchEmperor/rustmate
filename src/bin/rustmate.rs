@@ -1,8 +1,8 @@
-use aero::machine::{Machine, plugged_in};
-use aero::performance::{self, Mode};
-use aero::{Result, gpu, sensors};
+use rustmate::machine::{Machine, plugged_in};
+use rustmate::performance::{self, Mode};
+use rustmate::{Result, gpu, sensors};
 
-const USAGE: &str = "usage: aero status | aero mode silent|balance|performance | aero fan max | aero gpu eco|optimus";
+const USAGE: &str = "usage: rustmate status | rustmate mode silent|balance|performance | rustmate fan max | rustmate gpu eco|optimus";
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();

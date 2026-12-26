@@ -16,9 +16,9 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 
-use aero::gpu::Mux;
 use i18n::TEXTS;
 use menu::Choice;
+use rustmate::gpu::Mux;
 use windows::Win32::Foundation::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Power::RegisterSuspendResumeNotification;
@@ -44,9 +44,9 @@ fn main() {
     report(run());
 }
 
-fn run() -> aero::Result<()> {
+fn run() -> rustmate::Result<()> {
     unsafe {
-        let _single_instance = CreateMutexW(None, false, w!("AeroTraySingleInstance"))?;
+        let _single_instance = CreateMutexW(None, false, w!("RustMateSingleInstance"))?;
         if GetLastError() == ERROR_ALREADY_EXISTS {
             return Ok(());
         }
@@ -92,14 +92,14 @@ unsafe fn create_window() -> Result<HWND> {
         let class = WNDCLASSW {
             lpfnWndProc: Some(window_proc),
             hInstance: instance,
-            lpszClassName: w!("AeroTray"),
+            lpszClassName: w!("RustMate"),
             ..Default::default()
         };
         RegisterClassW(&class);
         CreateWindowExW(
             WINDOW_EX_STYLE::default(),
             class.lpszClassName,
-            w!("Aero"),
+            w!("RustMate"),
             WS_POPUP,
             0,
             0,
@@ -159,13 +159,13 @@ fn notify(window: isize) {
     let _ = unsafe { PostMessageW(Some(window), WM_STATE, WPARAM(0), LPARAM(0)) };
 }
 
-fn report(result: aero::Result<()>) {
+fn report(result: rustmate::Result<()>) {
     if let Err(e) = result {
         message(&i18n::error(&*e), MB_ICONERROR);
     }
 }
 
-fn open_menu(app: &App, window: HWND) -> aero::Result<()> {
+fn open_menu(app: &App, window: HWND) -> rustmate::Result<()> {
     let state = app.state();
     let presets = settings::get().presets;
     let blocked = gigabyte::is_blocked();
@@ -184,7 +184,10 @@ fn open_menu(app: &App, window: HWND) -> aero::Result<()> {
         Some(Choice::Autostart) => autostart::toggle()?,
         Some(Choice::BlockGigabyte) => app.send(Command::BlockGigabyte(blocked == Some(false))),
         Some(Choice::About) => slint::invoke_from_event_loop(|| report(about::open()))?,
-        Some(Choice::Exit) => unsafe { DestroyWindow(window)? },
+        Some(Choice::Exit) => {
+            window::remember_position();
+            unsafe { DestroyWindow(window)? }
+        }
         Some(Choice::DgpuOnly) | None => {}
     }
     Ok(())
@@ -205,7 +208,7 @@ fn message(text: &str, style: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
         MessageBoxW(
             None,
             &HSTRING::from(text),
-            w!("Aero"),
+            w!("RustMate"),
             style | MB_SETFOREGROUND,
         )
     }
@@ -234,12 +237,16 @@ fn show_icon(window: HWND, action: NOTIFY_ICON_MESSAGE) -> Result<()> {
     data.hIcon = icon;
     copy_text(
         &mut data.szTip,
-        &format!("Aero: {}, {}", status::mode(&state), status::gpu(&state)),
+        &format!(
+            "RustMate: {}, {}",
+            status::mode(&state),
+            status::gpu(&state)
+        ),
     );
     if let Some(error) = error {
         data.uFlags |= NIF_INFO;
         data.dwInfoFlags = NIIF_WARNING;
-        copy_text(&mut data.szInfoTitle, "Aero");
+        copy_text(&mut data.szInfoTitle, "RustMate");
         copy_text(&mut data.szInfo, &error);
     }
     unsafe {

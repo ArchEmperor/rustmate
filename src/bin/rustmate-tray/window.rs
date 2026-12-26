@@ -2,11 +2,15 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use aero::Result;
-use aero::performance::Mode;
+use rustmate::Result;
+use rustmate::performance::Mode;
+use slint::winit_030::WinitWindowAccessor;
 use slint::{
-    CloseRequestResponse, ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel,
+    CloseRequestResponse, ComponentHandle, Model, ModelRc, PhysicalPosition, SharedString, Timer,
+    TimerMode, VecModel,
 };
+use windows::Win32::Foundation::POINT;
+use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromPoint};
 
 use crate::i18n::{self, Language, TEXTS};
 use crate::preset::{Gpu, Preset};
@@ -30,7 +34,7 @@ thread_local! {
 }
 
 pub fn open(app: &'static App) -> Result<()> {
-    if with_ui(|ui| ui.show()).transpose()?.is_some() {
+    if with_ui(show_focused).transpose()?.is_some() {
         return Ok(());
     }
     let ui = MainWindow::new()?;
@@ -39,10 +43,14 @@ pub fn open(app: &'static App) -> Result<()> {
     ui.set_autostart(autostart::is_enabled());
     ui.set_languages(list(Language::ALL.map(Language::name)));
     ui.window().on_close_requested(|| {
+        remember_position();
         let _ = slint::invoke_from_event_loop(|| drop(OPENED.take()));
         CloseRequestResponse::HideWindow
     });
-    ui.show()?;
+    if let Some((x, y)) = settings::get().window_position.filter(is_on_screen) {
+        ui.window().set_position(PhysicalPosition::new(x, y));
+    }
+    show_focused(&ui)?;
 
     let sensors = Timer::default();
     app.send(Command::ReadSensors);
@@ -55,6 +63,37 @@ pub fn open(app: &'static App) -> Result<()> {
     }));
     refresh(&app.state());
     Ok(())
+}
+
+/// Windows leaves a window opened from the tray behind the active one.
+pub fn show_focused(ui: &(impl ComponentHandle + 'static)) -> Result<()> {
+    ui.show()?;
+    ui.window().set_minimized(false);
+    let ui = ui.clone_strong();
+    // The native window appears only after show() returns.
+    slint::spawn_local(async move {
+        if let Ok(window) = ui.window().winit_window().await {
+            window.focus_window();
+        }
+    })?;
+    Ok(())
+}
+
+pub fn remember_position() {
+    // A minimized window reports a position off the screen.
+    let position = with_ui(|ui| (!ui.window().is_minimized()).then(|| ui.window().position()));
+    if let Some(PhysicalPosition { x, y, .. }) = position.flatten() {
+        report(settings::update(|s| s.window_position = Some((x, y))));
+    }
+}
+
+/// The monitor may be gone since the last time. Checks a point of the title bar.
+fn is_on_screen(&(x, y): &(i32, i32)) -> bool {
+    let title_bar = POINT {
+        x: x + 100,
+        y: y + 20,
+    };
+    unsafe { !MonitorFromPoint(title_bar, MONITOR_DEFAULTTONULL).is_invalid() }
 }
 
 pub fn refresh(state: &State) {

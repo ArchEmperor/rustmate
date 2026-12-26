@@ -1,7 +1,7 @@
 use std::sync::{LazyLock, RwLock};
 
-use aero::error::Error;
-use aero::performance::Mode;
+use rustmate::error::Error;
+use rustmate::performance::Mode;
 use serde::{Deserialize, Serialize};
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
 
