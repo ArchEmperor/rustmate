@@ -1,0 +1,164 @@
+import { Icon } from "icons.slint";
+import { Theme } from "theme.slint";
+
+export component Card inherits Rectangle {
+    in property <length> spacing: 10px;
+    background: Theme.card;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: Theme.outline;
+    VerticalLayout {
+        padding: 14px;
+        spacing: root.spacing;
+        @children
+    }
+}
+
+/// Mouse, keyboard and screen reader behavior of everything clickable.
+export component Pressable inherits Rectangle {
+    in property <bool> enabled: true;
+    in property <string> label;
+    out property <bool> hovered: touch.has-hover && root.enabled;
+    callback clicked();
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.clicked(); }
+
+    focus := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    @children
+    if focus.has-focus: Rectangle {
+        border-width: 2px;
+        border-color: Theme.text;
+        border-radius: root.border-radius;
+    }
+}
+
+export component TextButton inherits Pressable {
+    in property <bool> primary;
+    in property <image> icon;
+    height: 32px;
+    border-radius: 6px;
+    background: root.primary ? (root.hovered ? Theme.accent.brighter(15%) : Theme.accent)
+        : root.hovered ? Theme.hovered : Theme.raised;
+    opacity: root.enabled ? 1 : 0.4;
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 7px;
+        alignment: center;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; size: 16px; color: caption.color; }
+        }
+        caption := Text {
+            text: root.label;
+            color: root.primary ? Theme.on-accent : Theme.text;
+            font-weight: root.primary ? 600 : 400;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component IconButton inherits Pressable {
+    in property <image> icon;
+    width: 30px;
+    height: 30px;
+    border-radius: 6px;
+    background: root.hovered ? Theme.hovered : transparent;
+    opacity: root.enabled ? 1 : 0.4;
+    Icon { source: root.icon; size: 17px; }
+}
+
+export component Toggle inherits Pressable {
+    in property <bool> checked;
+    accessible-role: switch;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    width: 40px;
+    height: 22px;
+    border-radius: 11px;
+    background: root.checked ? Theme.accent : Theme.hovered;
+    opacity: root.enabled ? 1 : 0.4;
+    Rectangle {
+        x: root.checked ? root.width - self.width - 4px : 4px;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: root.checked ? white : Theme.muted;
+        animate x { duration: 120ms; easing: ease-out; }
+    }
+}
+
+export component Badge inherits Rectangle {
+    in property <image> icon;
+    in property <color> tint;
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    background: root.tint.with-alpha(0.14);
+    Icon { source: root.icon; size: 22px; color: root.tint; }
+}
+
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <color> tint: Theme.muted;
+    in property <bool> shrinks;
+    height: 19px;
+    min-width: root.shrinks ? 24px : caption.preferred-width + 16px;
+    border-radius: 6px;
+    background: root.tint.with-alpha(0.14);
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        caption := Text {
+            text: root.text;
+            color: root.tint;
+            font-size: 12px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+/// Part of a circle. `start` and `length` are in turns, clockwise from the top.
+export component Arc inherits Path {
+    in property <float> start;
+    in property <float> length;
+    in property <color> color;
+    property <float> radius: 50 - root.stroke-width / root.width * 50;
+    property <float> end: root.start + min(root.length, 0.999);
+
+    viewbox-width: 100;
+    viewbox-height: 100;
+    stroke: root.color;
+    stroke-line-cap: round;
+    MoveTo {
+        x: 50 + root.radius * sin(root.start * 360deg);
+        y: 50 - root.radius * cos(root.start * 360deg);
+    }
+    ArcTo {
+        radius-x: root.radius;
+        radius-y: root.radius;
+        x: 50 + root.radius * sin(root.end * 360deg);
+        y: 50 - root.radius * cos(root.end * 360deg);
+        sweep: true;
+        large-arc: root.length > 0.5;
+    }
+}

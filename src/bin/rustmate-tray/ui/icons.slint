@@ -1,0 +1,35 @@
+import { Theme } from "theme.slint";
+
+export global Icons {
+    out property <image> silent: @image-url("icons/silent.svg");
+    out property <image> balance: @image-url("icons/balance.svg");
+    out property <image> performance: @image-url("icons/performance.svg");
+    out property <image> gpu: @image-url("icons/gpu.svg");
+    out property <image> charger: @image-url("icons/charger.svg");
+    out property <image> battery: @image-url("icons/battery.svg");
+    out property <image> fans: @image-url("icons/fans.svg");
+    out property <image> temperature: @image-url("icons/temperature.svg");
+    out property <image> expanded: @image-url("icons/expanded.svg");
+    out property <image> collapsed: @image-url("icons/collapsed.svg");
+    out property <image> edit: @image-url("icons/edit.svg");
+    out property <image> delete: @image-url("icons/delete.svg");
+    out property <image> add: @image-url("icons/add.svg");
+    out property <image> presets: @image-url("icons/presets.svg");
+    out property <image> language: @image-url("icons/language.svg");
+    out property <image> autostart: @image-url("icons/autostart.svg");
+    out property <image> block: @image-url("icons/block.svg");
+    out property <image> switching: @image-url("icons/switching.svg");
+    out property <image> check: @image-url("icons/check.svg");
+
+    public pure function mode(index: int) -> image {
+        index == 0 ? root.silent : index == 2 ? root.performance : root.balance
+    }
+}
+
+export component Icon inherits Image {
+    in property <length> size: 18px;
+    in property <color> color: Theme.muted;
+    width: root.size;
+    height: root.size;
+    colorize: root.color;
+}

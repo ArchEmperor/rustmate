@@ -1,0 +1,208 @@
+import { CheckBox, ComboBox, LineEdit } from "std-widgets.slint";
+import { Backend, PresetRow } from "backend.slint";
+import { Icon, Icons } from "icons.slint";
+import { Theme } from "theme.slint";
+import { Badge, Card, Chip, IconButton, Pressable, TextButton } from "widgets.slint";
+
+component Field inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 12px;
+    Text { text: root.label; width: 90px; vertical-alignment: center; }
+    @children
+}
+
+component Header inherits Pressable {
+    height: 26px;
+    border-radius: 6px;
+    accessible-expandable: true;
+    accessible-expanded: !Backend.presets-collapsed;
+    label: Backend.labels.presets;
+    clicked => {
+        Backend.presets-collapsed = !Backend.presets-collapsed;
+        Backend.collapse-presets(Backend.presets-collapsed);
+    }
+    HorizontalLayout {
+        spacing: 9px;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                source: Backend.presets-collapsed ? Icons.collapsed : Icons.expanded;
+                color: Theme.text;
+            }
+        }
+        VerticalLayout { alignment: center; Icon { source: Icons.presets; } }
+        Text {
+            text: root.label;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        if Backend.presets-collapsed && Backend.status.active-preset != "": VerticalLayout {
+            alignment: center;
+            Chip {
+                text: "● " + Backend.status.active-preset;
+                tint: Theme.mode(Backend.status.selected-mode);
+            }
+        }
+        VerticalLayout { alignment: center; Chip { text: Backend.presets.length; } }
+    }
+}
+
+component Row inherits Rectangle {
+    in property <PresetRow> preset;
+    in property <bool> locked;
+    callback apply();
+    callback edit();
+    callback delete();
+    property <color> tint: Theme.mode(root.preset.mode);
+
+    border-radius: 9px;
+    border-width: 1px;
+    border-color: root.preset.active ? root.tint.with-alpha(0.45) : Theme.outline;
+    background: root.preset.active ? root.tint.with-alpha(0.08) : transparent;
+    HorizontalLayout {
+        padding: 9px;
+        spacing: 10px;
+        Badge { icon: Icons.mode(root.preset.mode); tint: root.tint; }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 3px;
+            Text { text: root.preset.name; font-weight: 600; overflow: elide; }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 5px;
+                Chip { text: Backend.modes[root.preset.mode]; shrinks: true; }
+                if root.preset.gpu > 0: Chip { text: Backend.gpus[root.preset.gpu]; }
+                if root.preset.max-fans: Chip { text: Backend.labels.max-fans; }
+            }
+        }
+        if root.preset.active: HorizontalLayout {
+            spacing: 5px;
+            VerticalLayout {
+                alignment: center;
+                Icon { source: Icons.check; size: 16px; color: root.tint; }
+            }
+            Text {
+                text: Backend.labels.active;
+                color: root.tint;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+        }
+        if !root.preset.active: VerticalLayout {
+            alignment: center;
+            TextButton {
+                label: Backend.labels.apply;
+                primary: true;
+                enabled: !Backend.status.busy;
+                clicked => { root.apply(); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                IconButton {
+                    icon: Icons.edit;
+                    label: Backend.labels.edit;
+                    enabled: !root.locked;
+                    clicked => { root.edit(); }
+                }
+                IconButton {
+                    icon: Icons.delete;
+                    label: Backend.labels.delete;
+                    enabled: !root.locked;
+                    clicked => { root.delete(); }
+                }
+            }
+        }
+    }
+}
+
+export component PresetsCard inherits Card {
+    // -1 adds a new preset.
+    property <int> edited: -1;
+    property <bool> editing: false;
+    property <PresetRow> draft;
+
+    function edit(index: int, preset: PresetRow) {
+        root.edited = index;
+        root.draft = preset;
+        root.editing = true;
+    }
+
+    public function stop-editing() {
+        root.editing = false;
+    }
+
+    Header { }
+    if !Backend.presets-collapsed: VerticalLayout {
+        spacing: 8px;
+        if Backend.presets.length == 0 && !root.editing: Text {
+            text: Backend.labels.no-presets;
+            wrap: word-wrap;
+            color: Theme.muted;
+        }
+        for preset[index] in Backend.presets: Row {
+            preset: preset;
+            locked: root.editing;
+            apply => { Backend.apply(index); }
+            edit => { root.edit(index, preset); }
+            delete => { Backend.delete(index); }
+        }
+        if !root.editing: TextButton {
+            icon: Icons.add;
+            label: Backend.labels.new-preset;
+            clicked => { root.edit(-1, { mode: 1 }); }
+        }
+        if root.editing: VerticalLayout {
+            spacing: 8px;
+            Field {
+                label: Backend.labels.name;
+                LineEdit {
+                    text: root.draft.name;
+                    edited(text) => { root.draft.name = text; }
+                    init => { self.focus(); }
+                }
+            }
+            Field {
+                label: Backend.labels.mode;
+                ComboBox {
+                    model: Backend.modes;
+                    current-index: root.draft.mode;
+                    selected => { root.draft.mode = self.current-index; }
+                }
+            }
+            Field {
+                label: Backend.labels.gpu;
+                ComboBox {
+                    model: Backend.gpus;
+                    current-index: root.draft.gpu;
+                    selected => { root.draft.gpu = self.current-index; }
+                }
+            }
+            CheckBox {
+                text: Backend.labels.max-fans;
+                checked: root.draft.max-fans;
+                toggled => { root.draft.max-fans = self.checked; }
+            }
+            HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                TextButton {
+                    label: Backend.labels.save;
+                    primary: true;
+                    enabled: !root.draft.name.is-empty;
+                    clicked => {
+                        Backend.save(root.edited, root.draft);
+                        root.editing = false;
+                    }
+                }
+                TextButton {
+                    label: Backend.labels.cancel;
+                    clicked => { root.editing = false; }
+                }
+            }
+        }
+    }
+}

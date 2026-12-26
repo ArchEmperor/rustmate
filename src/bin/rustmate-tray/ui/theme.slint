@@ -1,0 +1,40 @@
+import { Palette } from "std-widgets.slint";
+
+// The only place with colors. A light theme makes `dark` switchable and gives each color a second value.
+export global Theme {
+    out property <bool> dark: true;
+
+    out property <color> window: #1f2023;
+    out property <color> card: #2b2d31;
+    out property <color> raised: #34363b;
+    out property <color> hovered: #40434a;
+    out property <color> outline: #3a3c42;
+    out property <color> text: #f1f2f4;
+    out property <color> muted: #a9adb6;
+    out property <color> accent: #ff7a40;
+    out property <color> on-accent: #1d1009;
+    out property <color> silent: #5aa8ff;
+    out property <color> balance: #3cd282;
+    out property <color> performance: #ff7a40;
+    out property <color> no-mode: #969696;
+    out property <color> power: #ffc857;
+    out property <color> fans: #5aa8ff;
+    out property <color> cool: #3cd282;
+    out property <color> warm: #ffb13d;
+    out property <color> hot: #ff5a4f;
+
+    public pure function mode(index: int) -> color {
+        index == 0 ? root.silent : index == 1 ? root.balance : index == 2 ? root.performance : root.no-mode
+    }
+
+    public pure function temperature(celsius: float) -> color {
+        celsius < 60 ? root.cool : celsius < 80 ? root.warm : root.hot
+    }
+}
+
+export component ThemedWindow inherits Window {
+    icon: @image-url("../../../../assets/icon.png");
+    background: Theme.window;
+    default-font-size: 14px;
+    init => { Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light; }
+}

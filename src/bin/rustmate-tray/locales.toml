@@ -21,9 +21,9 @@ ru = "Производительность (без зарядки - Баланс
 uk = "Продуктивність (без зарядки - Баланс)"
 
 [no_mode]
-en = "no mode"
-ru = "режим не выбран"
-uk = "режим не вибрано"
+en = "No mode"
+ru = "Режим не выбран"
+uk = "Режим не вибрано"
 
 [max_fans]
 en = "Max fans"
@@ -52,9 +52,9 @@ ru = "Только dGPU (перезагрузка)"
 uk = "Лише dGPU (перезавантаження)"
 
 [switching_gpu]
-en = "switching GPU..."
-ru = "переключение GPU..."
-uk = "перемикання GPU..."
+en = "Switching GPU..."
+ru = "Переключение GPU..."
+uk = "Перемикання GPU..."
 
 [autostart]
 en = "Start with Windows"
@@ -204,10 +204,15 @@ en = "Cancel"
 ru = "Отмена"
 uk = "Скасувати"
 
-[settings]
-en = "Settings"
-ru = "Настройки"
-uk = "Налаштування"
+[active]
+en = "Active"
+ru = "Активен"
+uk = "Активний"
+
+[active_preset]
+en = "Preset: {details}"
+ru = "Пресет: {details}"
+uk = "Пресет: {details}"
 
 [language]
 en = "Language"

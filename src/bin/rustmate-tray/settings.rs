@@ -18,6 +18,8 @@ pub struct Settings {
     /// Top left corner of the main window in physical pixels.
     pub window_position: Option<(i32, i32)>,
     #[serde(default)]
+    pub presets_collapsed: bool,
+    #[serde(default)]
     pub auto: AutoPresets,
     #[serde(default)]
     pub presets: Vec<Preset>,
@@ -98,6 +100,7 @@ mod tests {
             mode: Some(Mode::Performance),
             language: None,
             window_position: Some((-1200, 40)),
+            presets_collapsed: true,
             auto: AutoPresets {
                 charger: Some(1),
                 battery: None,
@@ -109,6 +112,7 @@ mod tests {
         assert_eq!(loaded.presets, settings.presets);
         assert_eq!(loaded.mode, settings.mode);
         assert_eq!(loaded.window_position, settings.window_position);
+        assert_eq!(loaded.presets_collapsed, settings.presets_collapsed);
         assert_eq!(loaded.auto, settings.auto);
     }
 

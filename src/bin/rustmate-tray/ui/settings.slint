@@ -1,0 +1,88 @@
+import { ComboBox } from "std-widgets.slint";
+import { Backend } from "backend.slint";
+import { Icon, Icons } from "icons.slint";
+import { Card, Toggle } from "widgets.slint";
+
+component SettingRow inherits HorizontalLayout {
+    in property <image> icon;
+    in property <string> label;
+    min-height: 32px;
+    spacing: 11px;
+    VerticalLayout { alignment: center; Icon { source: root.icon; } }
+    Text {
+        text: root.label;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+        overflow: elide;
+    }
+    VerticalLayout { alignment: center; @children }
+}
+
+export component AutoPresetsCard inherits Card {
+    HorizontalLayout {
+        spacing: 9px;
+        VerticalLayout { alignment: center; Icon { source: Icons.switching; } }
+        Text {
+            text: Backend.labels.auto-presets;
+            font-weight: 600;
+            horizontal-stretch: 1;
+            wrap: word-wrap;
+        }
+    }
+    SettingRow {
+        icon: Icons.charger;
+        label: Backend.labels.on-charger;
+        ComboBox {
+            width: 190px;
+            model: Backend.auto-options;
+            current-index <=> Backend.charger-preset;
+            selected => { Backend.set-auto(Backend.charger-preset, Backend.battery-preset); }
+        }
+    }
+    SettingRow {
+        icon: Icons.battery;
+        label: Backend.labels.on-battery;
+        ComboBox {
+            width: 190px;
+            model: Backend.auto-options;
+            current-index <=> Backend.battery-preset;
+            selected => { Backend.set-auto(Backend.charger-preset, Backend.battery-preset); }
+        }
+    }
+}
+
+export component SettingsCard inherits Card {
+    callback language-changed();
+    SettingRow {
+        icon: Icons.language;
+        label: Backend.labels.language;
+        ComboBox {
+            width: 190px;
+            model: Backend.languages;
+            current-index <=> Backend.language;
+            selected => {
+                root.language-changed();
+                Backend.set-language(self.current-index);
+            }
+        }
+    }
+    SettingRow {
+        icon: Icons.autostart;
+        label: Backend.labels.autostart;
+        Toggle {
+            label: Backend.labels.autostart;
+            checked: Backend.autostart;
+            clicked => { Backend.toggle-autostart(); }
+        }
+    }
+    SettingRow {
+        icon: Icons.block;
+        label: Backend.labels.block-gigabyte;
+        Toggle {
+            label: Backend.labels.block-gigabyte;
+            enabled: Backend.gigabyte-installed;
+            checked: Backend.gigabyte-blocked;
+            clicked => { Backend.toggle-gigabyte(); }
+        }
+    }
+}

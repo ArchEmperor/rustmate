@@ -11,8 +11,9 @@ use rustmate::machine::{Machine, plugged_in};
 use rustmate::performance::{self, Mode, Power};
 use rustmate::sensors::{self, Sensors};
 
+use crate::i18n::{self, TEXTS, Text};
 use crate::preset::{Gpu, Preset};
-use crate::{gigabyte, i18n, settings};
+use crate::{gigabyte, settings};
 
 const TEMPERATURE_POLL: Duration = Duration::from_secs(5);
 /// USB-C status settles a moment after Windows reports the change.
@@ -38,12 +39,17 @@ pub struct State {
     pub max_fan: bool,
     pub mux: Mux,
     pub dgpu_on: bool,
-    pub busy: bool,
+    /// Name of the GPU state a running switch leads to.
+    pub switching_to: Option<&'static Text>,
     pub sensors: Option<Sensors>,
     pub error: Option<String>,
 }
 
 impl State {
+    pub fn busy(&self) -> bool {
+        self.switching_to.is_some()
+    }
+
     pub fn matches(&self, preset: &Preset) -> bool {
         let gpu_matches = preset
             .gpu
@@ -98,7 +104,7 @@ fn connect() -> Result<(Machine, State)> {
         max_fan: false,
         mux: gpu::mux(firmware)?,
         dgpu_on: gpu::dgpu_visible()?,
-        busy: false,
+        switching_to: None,
         sensors: None,
         error: None,
     };
@@ -118,7 +124,7 @@ impl<F: Fn()> Worker<F> {
     fn report(&mut self, action: impl FnOnce(&mut Self) -> Result<()>) {
         let error = action(self).err().map(|e| i18n::error(&*e));
         self.update(|state| {
-            state.busy = false;
+            state.switching_to = None;
             state.error = error.or(state.error.take());
         });
     }
@@ -131,13 +137,17 @@ impl<F: Fn()> Worker<F> {
                 self.update(|state| state.max_fan = true);
                 self.apply()
             }
-            Command::TurnOffDgpu => self.switch_dgpu(gpu::turn_off_dgpu),
+            Command::TurnOffDgpu => self.switch_dgpu(&TEXTS.eco, gpu::turn_off_dgpu),
             Command::TurnOnDgpu => {
-                self.switch_dgpu(gpu::turn_on_dgpu)?;
+                self.switch_dgpu(&TEXTS.optimus, gpu::turn_on_dgpu)?;
                 self.apply()
             }
             Command::SetMuxAndRestart(mux) => {
-                self.switch_dgpu(|firmware| gpu::set_mux(firmware, mux))?;
+                let target = match mux {
+                    Mux::Discrete => &TEXTS.dgpu_only,
+                    Mux::Dynamic | Mux::MsHybrid => &TEXTS.optimus,
+                };
+                self.switch_dgpu(target, |firmware| gpu::set_mux(firmware, mux))?;
                 // Apps may block the restart, so Eco has to be locked out right away.
                 self.update(|state| state.mux = mux);
                 // /t 0 lets apps with unsaved work block the restart.
@@ -187,8 +197,8 @@ impl<F: Fn()> Worker<F> {
 
     fn apply_preset(&mut self, preset: &Preset) -> Result<()> {
         let switched = match preset.gpu {
-            Some(Gpu::Optimus) => self.switch_dgpu(gpu::turn_on_dgpu),
-            Some(Gpu::Eco) => self.switch_dgpu(gpu::turn_off_dgpu),
+            Some(Gpu::Optimus) => self.switch_dgpu(&TEXTS.optimus, gpu::turn_on_dgpu),
+            Some(Gpu::Eco) => self.switch_dgpu(&TEXTS.eco, gpu::turn_off_dgpu),
             None => Ok(()),
         };
         // A dGPU that refused to switch must not block the rest.
@@ -205,8 +215,12 @@ impl<F: Fn()> Worker<F> {
         self.apply()
     }
 
-    fn switch_dgpu(&mut self, switch: impl FnOnce(&Firmware) -> Result<()>) -> Result<()> {
-        self.update(|state| state.busy = true);
+    fn switch_dgpu(
+        &mut self,
+        target: &'static Text,
+        switch: impl FnOnce(&Firmware) -> Result<()>,
+    ) -> Result<()> {
+        self.update(|state| state.switching_to = Some(target));
         let result = switch(&self.machine.firmware);
         let dgpu_on = gpu::dgpu_visible()?;
         self.update(|state| state.dgpu_on = dgpu_on);

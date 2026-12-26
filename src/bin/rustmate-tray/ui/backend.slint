@@ -1,0 +1,49 @@
+export struct Labels {
+    power: string, gpu: string, temperature: string, fans: string, mode: string,
+    presets: string, no-presets: string, new-preset: string, name: string, max-fans: string,
+    active: string, apply: string, edit: string, delete: string, save: string, cancel: string,
+    language: string, autostart: string, block-gigabyte: string,
+    auto-presets: string, on-charger: string, on-battery: string, about: string,
+}
+
+export struct Status {
+    // -1 is no mode. The firmware may run a lower mode than the selected one.
+    mode: int, selected-mode: int,
+    title: string, note: string, active-preset: string, busy: bool,
+    gpu: string, dgpu-on: bool,
+    power: string, on-charger: bool,
+    temperature: string, celsius: int,
+    fans: string,
+}
+
+export struct PresetRow {
+    name: string, active: bool, mode: int, gpu: int, max-fans: bool,
+}
+
+export global Backend {
+    in property <Labels> labels;
+    in property <Status> status;
+    in property <[PresetRow]> presets;
+    in property <[string]> modes;
+    in property <[string]> gpus;
+    in property <[string]> languages;
+    in property <[string]> auto-options;
+    in property <bool> gigabyte-installed;
+    in property <bool> gigabyte-blocked;
+    in property <bool> autostart;
+    in-out property <bool> presets-collapsed;
+    in-out property <int> charger-preset;
+    in-out property <int> battery-preset;
+    in-out property <int> language;
+
+    callback set-mode(int);
+    callback apply(int);
+    callback save(int, PresetRow);
+    callback delete(int);
+    callback collapse-presets(bool);
+    callback set-auto(int, int);
+    callback set-language(int);
+    callback about();
+    callback toggle-autostart();
+    callback toggle-gigabyte();
+}

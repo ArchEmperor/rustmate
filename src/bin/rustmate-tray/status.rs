@@ -13,11 +13,19 @@ pub fn mode(state: &State) -> &'static str {
 }
 
 pub fn gpu(state: &State) -> &'static str {
-    match (state.busy, state.mux, state.dgpu_on) {
-        (true, ..) => TEXTS.switching_gpu.get(),
-        (_, Mux::Discrete, _) => TEXTS.dgpu_only.get(),
-        (_, _, true) => TEXTS.optimus.get(),
-        (_, _, false) => TEXTS.eco.get(),
+    match (state.mux, state.dgpu_on) {
+        (Mux::Discrete, _) => TEXTS.dgpu_only.get(),
+        (_, true) => TEXTS.optimus.get(),
+        (_, false) => TEXTS.eco.get(),
+    }
+}
+
+/// "Optimus → Eco" during a switch, the current state otherwise.
+pub fn gpu_switch(state: &State) -> String {
+    let current = gpu(state);
+    match state.switching_to {
+        Some(target) if target.get() != current => format!("{current} → {}", target.get()),
+        _ => current.into(),
     }
 }
 

@@ -1,15 +1,16 @@
-import { AboutSlint, Button, VerticalBox } from "std-widgets.slint";
+import { AboutSlint, VerticalBox } from "std-widgets.slint";
+import { Theme, ThemedWindow } from "theme.slint";
+import { TextButton } from "widgets.slint";
 
 export struct AboutLabels {
     title: string, version: string, unofficial: string, author: string, license: string,
 }
 
-export component AboutWindow inherits Window {
+export component AboutWindow inherits ThemedWindow {
     in property <AboutLabels> labels;
     callback open-author();
 
     title: root.labels.title;
-    icon: @image-url("../../../assets/icon.png");
     preferred-width: 360px;
 
     VerticalBox {
@@ -25,11 +26,11 @@ export component AboutWindow inherits Window {
                 vertical-alignment: center;
             }
         }
-        Text { text: root.labels.unofficial; wrap: word-wrap; opacity: 0.7; }
+        Text { text: root.labels.unofficial; wrap: word-wrap; color: Theme.muted; }
         HorizontalLayout {
             spacing: 12px;
             Text { text: root.labels.author; vertical-alignment: center; }
-            Button { text: "github.com/ArchEmperor"; clicked => { root.open-author(); } }
+            TextButton { label: "github.com/ArchEmperor"; clicked => { root.open-author(); } }
         }
         Text { text: root.labels.license; }
         // Required by the Slint royalty-free license.

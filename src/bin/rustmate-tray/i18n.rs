@@ -96,7 +96,8 @@ pub struct Texts {
     pub delete: Text,
     pub save: Text,
     pub cancel: Text,
-    pub settings: Text,
+    pub active: Text,
+    pub active_preset: Text,
     pub language: Text,
     pub on_charger: Text,
     pub on_battery: Text,
@@ -125,7 +126,7 @@ impl Text {
         translation.unwrap_or(&self.en)
     }
 
-    fn with(&self, details: &str) -> String {
+    pub fn with(&self, details: &str) -> String {
         self.get().replace("{details}", details)
     }
 }

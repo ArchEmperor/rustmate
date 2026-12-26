@@ -1,0 +1,35 @@
+import { ScrollView } from "std-widgets.slint";
+import { Backend } from "backend.slint";
+import { PresetsCard } from "presets.slint";
+import { AutoPresetsCard, SettingsCard } from "settings.slint";
+import { ModeCard, Telemetry } from "status.slint";
+import { ThemedWindow } from "theme.slint";
+import { TextButton } from "widgets.slint";
+
+export { AboutWindow } from "about.slint";
+export { Backend }
+
+export component MainWindow inherits ThemedWindow {
+    title: "RustMate";
+    preferred-width: 540px;
+    preferred-height: 760px;
+    min-width: 480px;
+    min-height: 420px;
+
+    ScrollView {
+        VerticalLayout {
+            alignment: start;
+            padding: 14px;
+            spacing: 12px;
+            ModeCard { }
+            Telemetry { }
+            presets := PresetsCard { }
+            if Backend.presets.length > 0: AutoPresetsCard { }
+            SettingsCard { language-changed => { presets.stop-editing(); } }
+            HorizontalLayout {
+                alignment: end;
+                TextButton { label: Backend.labels.about; clicked => { Backend.about(); } }
+            }
+        }
+    }
+}

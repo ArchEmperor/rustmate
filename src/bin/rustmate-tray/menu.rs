@@ -42,7 +42,7 @@ fn groups(
         enabled: true,
     };
     let gpu = |label: &str, choice, checked| Item {
-        enabled: !state.busy,
+        enabled: !state.busy(),
         ..item(label, choice, checked)
     };
     let preset = |(index, preset): (usize, &Preset)| {

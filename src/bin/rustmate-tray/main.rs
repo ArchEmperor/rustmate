@@ -240,7 +240,7 @@ fn show_icon(window: HWND, action: NOTIFY_ICON_MESSAGE) -> Result<()> {
         &format!(
             "RustMate: {}, {}",
             status::mode(&state),
-            status::gpu(&state)
+            status::gpu_switch(&state)
         ),
     );
     if let Some(error) = error {
