@@ -40,13 +40,7 @@ Other models are refused at startup.
 
 ## Install
 
-There are no releases yet, so build from source. You need Windows 11 and a recent stable Rust (1.95 or newer) with the MSVC toolchain.
-
-```powershell
-cargo build --release
-```
-
-The binaries are in `target\release`:
+Download the zip from the [latest release](https://github.com/ArchEmperor/rustmate/releases/latest) and unpack it:
 
 - `rustmate-tray.exe` - tray app and window, asks for administrator rights
 - `rustmate.exe` - command line tool, run it from an administrator terminal
@@ -55,6 +49,14 @@ Run `rustmate-tray.exe`: left click the icon for the window, right click for the
 
 - Settings are stored in `%LOCALAPPDATA%\RustMate\settings.toml`.
 - "Start with Windows" copies the exe to `%ProgramFiles%\RustMate` and registers a scheduled task named `RustMate`.
+
+### Build from source
+
+You need a recent stable Rust (1.95 or newer) with the MSVC toolchain. The binaries appear in `target\release`.
+
+```powershell
+cargo build --release
+```
 
 ## Command line
 

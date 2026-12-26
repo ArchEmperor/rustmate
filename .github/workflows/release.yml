@@ -1,0 +1,35 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  # No Visual C++ runtime needed on the user's machine.
+  RUSTFLAGS: -C target-feature=+crt-static
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that the tag matches Cargo.toml
+        run: |
+          $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME, but Cargo.toml has $version" }
+
+      - run: rustup update stable --no-self-update
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zip = "rustmate-$env:GITHUB_REF_NAME-windows-x64.zip"
+          Compress-Archive target/release/rustmate-tray.exe, target/release/rustmate.exe, LICENSE $zip
+          gh release create $env:GITHUB_REF_NAME $zip --verify-tag --generate-notes
